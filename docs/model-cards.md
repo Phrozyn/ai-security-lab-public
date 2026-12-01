@@ -28,8 +28,8 @@ Covers every model the deployed system calls, not a survey of what Ollama can ru
 | **Provider** | Google, pulled from Ollama's public registry, not fine-tuned, not modified |
 | **Intended use** | The larger sibling of `local-gemma` on the same virtual-key auth, rate limits, and audit logging, for callers comparing model sizes. |
 | **Out-of-scope use** | Same constraints as `local-gemma` above, portfolio/demo traffic only. |
-| **Known limitations** | Uses 6.6 GB of the host GPU's 12 GB. Not exercised by any live test suite; no behavioral evaluation has been run against this route. |
-| **Evaluation** | Measured 173 tokens/s decode on LLM_HOST, 100% GPU (2026-11-05). No behavioral evaluation. |
+| **Known limitations** | Fits the host GPU's 16 GB: nvidia-smi showed 4.9 GB in use with it loaded (2026-11-06; Ollama's `/api/ps` under-reports gemma4 memory). Not exercised by any live test suite; no behavioral evaluation has been run against this route. |
+| **Evaluation** | Measured 208 to 216 tokens/s decode on LLM_HOST, 100% GPU, on the 16 GB card (2026-11-06); 173 tokens/s on the earlier 12 GB card (2026-11-05). No behavioral evaluation. |
 
 ---
 
@@ -56,8 +56,8 @@ Covers every model the deployed system calls, not a survey of what Ollama can ru
 | **Provider** | DeepSeek, distilled onto a Qwen base, pulled from Ollama's public registry, not fine-tuned, not modified |
 | **Intended use** | A reasoning model on the same virtual-key auth, rate limits, and audit logging as `local-gemma`. Answers include the model's reasoning text before the final answer. |
 | **Out-of-scope use** | Same constraints as `local-gemma` above, portfolio/demo traffic only. |
-| **Known limitations** | The reasoning text counts toward `tpm_limit` and the nominal budget, so a call uses more tokens than the visible answer. Uses 9.5 GB of the host GPU's 12 GB, so it does not stay loaded alongside another generation model and a switch reloads it (about 6 s). Not exercised by any live test suite; no behavioral evaluation has been run against this route. |
-| **Evaluation** | Measured 64 tokens/s decode on LLM_HOST, 100% GPU (2026-11-05). No behavioral evaluation. |
+| **Known limitations** | The reasoning text counts toward `tpm_limit` and the nominal budget, so a call uses more tokens than the visible answer. Uses 9.5 GB of the host GPU's 16 GB. With three models resident, 6.9 of its 10 GB stayed on the GPU and decode fell to 17 tokens/s (2026-11-06). Not exercised by any live test suite; no behavioral evaluation has been run against this route. |
+| **Evaluation** | Measured 64.5 tokens/s decode on LLM_HOST, 100% GPU, loaded alone on the 16 GB card (2026-11-06). No behavioral evaluation. |
 
 ---
 

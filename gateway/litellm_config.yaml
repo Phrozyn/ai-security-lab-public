@@ -1,7 +1,7 @@
 # LiteLLM proxy config. Full schema: https://docs.litellm.ai/docs/proxy/configs
 #
 # Routes match what's pulled on LLM_HOST (confirmed via `ssh LLM_HOST ollama list`).
-# Routed models fit the host GPU's 12GB VRAM.
+# Routed models fit the host GPU's 16GB VRAM one at a time.
 
 model_list:
   - model_name: local-gemma

@@ -9,7 +9,7 @@ services:
     # image doesn't require touching the existing data volume. Used for both
     # LiteLLM's own DB (litellm) and the RAG app's vector store (ragapp, created
     # separately) rather than standing up a second database server.
-    image: pgvector/pgvector:pg16@sha256:ccc6e83d6e35e931dc7c5def2022729d5a6c370318d099181995567ff1fb4d6b
+    image: pgvector/pgvector:pg16@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-litellm}

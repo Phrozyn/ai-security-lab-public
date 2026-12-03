@@ -2,35 +2,27 @@
 # Each entry expires: after expired_at Trivy stops honoring it and CI fails
 # again, forcing a re-review instead of letting an exception rot.
 #
-# Scope: all four are in the upstream `pgvector/pgvector:pg16` image (Debian 12
-# perl packages and the bundled gosu binary), NOT in code this repo ships.
+# Scope: the one entry is in the upstream `pgvector/pgvector:pg16` image (the
+# bundled gosu binary), NOT in code this repo ships.
 # Mitigations: the container is loopback-bound only (gateway/docker-compose.yml),
-# Postgres does not invoke perl on any request path, and gosu only runs once at
-# container start.
+# and gosu only runs once at container start.
 #
-# Re-verified 2026-10-26 against the pinned digest ccc6e83d... (0.8.6), the
-# newest pg16 digest 7b822b0a... (0.8.7, built 2026-10-01) and the official
-# postgres:16-bookworm image of 2026-10-21:
-# - perl: both pgvector digests carry 5.36.0-7+deb12u3. Debian ships the fix in
-#   deb12u4, and postgres:16-bookworm carries it. pgvector builds FROM
-#   postgres:16-bookworm and rebuilds only on a pgvector release, so the next
-#   release clears these three. Short expiry.
-# - gosu: 1.19 built with go1.24.6 in every image checked, including the
-#   official postgres image. gosu 1.20 (2026-10-25) is also built with go1.24.6.
-#   The CVE is in crypto/tls; gosu makes no TLS connections. Longer expiry.
+# Re-verified 2026-12-02 against the newest pg16 digest 484e8380... (0.8.7,
+# built 2026-11-12, Debian 12.15), which this repository now pins:
+# - perl: 5.36.0-7+deb12u4, the fixed version. The three perl entries
+#   (CVE-2026-13221, CVE-2026-42496, CVE-2026-8376) were deleted.
+# - gosu: still 1.19 built with go1.24.6. The CVE is in crypto/tls session
+#   resumption, and Trivy matches it only on the embedded go1.24.6 version
+#   string. The gosu binary in this image is byte-identical to the 1.19
+#   release download (SHA-256 52c8749d...). It holds no function symbols from
+#   crypto/tls, crypto/x509, net or net/http (0 each; controls: 178 from
+#   syscall, 15 from os/exec), so the vulnerable code is not linked. The gosu
+#   maintainers report the same, and that govulncheck in binary mode finds no
+#   vulnerability in the release binaries (not run here).
 # Action when one expires: check the newest pgvector pg16 digest; if the
 # finding is gone, re-pin (Postgres restart, dump first) and delete the entry;
 # if not, re-assess and extend with a new written justification.
 vulnerabilities:
-  - id: CVE-2026-13221
-    statement: "Debian perl packages in upstream pgvector image (deb12u3); fixed in deb12u4, present in postgres:16-bookworm, pgvector not yet rebuilt. Loopback-only, perl not on request path."
-    expired_at: 2026-12-04
-  - id: CVE-2026-42496
-    statement: "perl-archive-tar in upstream pgvector image (deb12u3); fixed in deb12u4, pgvector not yet rebuilt. Not reachable from a loopback-only Postgres."
-    expired_at: 2026-12-04
-  - id: CVE-2026-8376
-    statement: "perl heap overflow in upstream pgvector image (deb12u3); fixed in deb12u4, pgvector not yet rebuilt. Perl is not invoked at runtime."
-    expired_at: 2026-12-04
   - id: CVE-2025-68121
-    statement: "Go stdlib crypto/tls in the bundled gosu binary (1.19, go1.24.6); gosu makes no TLS connections (privilege drop at start only). gosu 1.20 and the official postgres image use the same Go version; no upstream build has the fix (Go 1.24.13+)."
+    statement: "Go stdlib crypto/tls in the bundled gosu binary (1.19, go1.24.6), matched on the Go version only; the binary (byte-identical to the 1.19 release) links no crypto/tls, crypto/x509 or net code (checked 2026-12-02), and gosu runs once at start to drop privileges. gosu 1.20 and the official postgres image use the same Go version; no upstream build has the fix (Go 1.24.13+)."
     expired_at: 2027-01-26

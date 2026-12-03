@@ -4,7 +4,7 @@ This repository is a portfolio project: an LLM gateway, a RAG application with r
 
 ## How changes reach this repository
 
-This repository is generated from the maintainer's working repository. A script removes machine-specific details and writes the result here. Changes made only here are overwritten by the next sync, so an accepted pull request is applied to the working repository by the maintainer and arrives here in a later sync. The commit that lands on `main` may differ from the pull request commit.
+This repository is generated from the maintainer's working repository. A script removes machine-specific details and writes the result here. Changes made only here are overwritten by the next sync, so an accepted pull request is applied to the working repository by the maintainer and arrives here in a later sync. The maintainer applies it as a signed commit with a `Co-authored-by` line for the pull request's author, then closes the pull request with a link to the change that carries it. The commit that lands on `main` differs from the pull request commit. `main` accepts signed commits only.
 
 ## Before opening a pull request
 

@@ -6,7 +6,7 @@ The distributed-intent detection component writes its output as OCSF 1.9.0 objec
 
 | Class | Name | Written for | Activities |
 |-------|------|-------------|------------|
-| 2004 | Detection Finding | each fire of a reported rule, and the repeated-fire parent of a correlation group | Create for a fire; Create, Update and Close for a parent |
+| 2004 | Detection Finding | each fire of a reported rule, and the repeated-fire parent of a correlation group | Create for a fire; Create and Close for a parent |
 | 6008 | Application Error | each late rejection, forced late rejection or pending overflow | activity 1, the cause in `unmapped.health_event` |
 | 6002 | Application Lifecycle | start, stop and restart of the emitter | Start, Stop, Restart |
 

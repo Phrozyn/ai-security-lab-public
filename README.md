@@ -27,6 +27,8 @@ LLM_HOST (`<gateway_ip>:<port>`, Nvidia GPU, Linux, Ollama) is the runtime host.
 3. **CI/CD pipeline** (done): SHA-pinned Actions workflow gating every push/PR; negative-tested; live red-team gate runs on a self-hosted runner; signing runs on pushes to main (see `ci-cd/README.md`).
 4. **Detections** (done): 8 Sigma rules against the gateway's and RAG app's logs, fixture-verified and cross-checked with `pySigma`.
 5. **Docs** (done): threat model written early against the system, now joined by model cards and a data card covering every model and dataset in use.
+6. **Distributed-intent detection** (design and reference published, not deployed): the design, its composition function specification and detection metrics in `docs/`, and the executable reference in `intent/reference/`. The implementation is tested on synthetic data in the private working repository.
+7. **Observability** (output format published): the emitter writes OCSF 1.9.0 JSON lines, described in `observability/README.md`. The log stack that stores them is not published.
 
 ## License
 

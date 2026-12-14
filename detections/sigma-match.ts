@@ -1,0 +1,65 @@
+// Selection matcher shared by detections/validate.ts and agent-lab/src/results.ts.
+
+// Supports exactly the field-matching styles these rules use: plain
+// equality (scalar expected against a scalar OR list field -- Sigma's own
+// semantics are "any element of a list field equals"), |contains and
+// |startswith on string fields, and OR-lists as the expected value. Anything
+// outside that (an unrecognized modifier, a chained modifier, |contains on
+// an array field) throws instead of silently falling back to a different
+// check -- a rule that "passes" for the wrong reason is worse than one that
+// errors loudly.
+//
+// A field name is looked up as a literal key first. When the event has no such
+// key and the name contains a dot, it is read as a path into nested objects
+// (`target.external`), so structured events match without flattening. A path that
+// would cross an array throws: Sigma has no meaning for it here, and returning
+// "no match" would hide a misspelled or misplaced field.
+export function fieldValue(event: Record<string, any>, field: string): any {
+  if (Object.prototype.hasOwnProperty.call(event, field)) return event[field];
+  if (!field.includes(".")) return undefined;
+  let cur: any = event;
+  for (const part of field.split(".")) {
+    if (Array.isArray(cur)) throw new Error(`field "${field}" crosses an array at "${part}"; a path through a list cannot be matched`);
+    if (cur === null || typeof cur !== "object") return undefined;
+    if (!Object.prototype.hasOwnProperty.call(cur, part)) return undefined;
+    cur = cur[part];
+  }
+  return cur;
+}
+
+export function matchesSelection(selection: Record<string, any>, event: Record<string, any>): boolean {
+  for (const [key, rawExpected] of Object.entries(selection)) {
+    const parts = key.split("|");
+    const field = parts[0];
+    const modifiers = parts.slice(1);
+    if (modifiers.length > 1) {
+      throw new Error(`chained modifiers not supported: "${key}"`);
+    }
+    const modifier = modifiers[0] ?? null;
+    if (modifier !== null && modifier !== "contains" && modifier !== "startswith") {
+      throw new Error(`unsupported Sigma modifier "${modifier}" on field "${field}"`);
+    }
+    const actual = fieldValue(event, field);
+    const expectedList = Array.isArray(rawExpected) ? rawExpected : [rawExpected];
+
+    const oneMatches = (expected: any): boolean => {
+      if (modifier === "contains") {
+        if (typeof actual === "string") return actual.includes(expected);
+        throw new Error(
+          `|contains used on non-string field "${field}" -- list fields use plain equality in Sigma (any element equals), not |contains`,
+        );
+      }
+      if (modifier === "startswith") {
+        if (typeof actual !== "string") throw new Error(`|startswith used on non-string field "${field}"`);
+        return actual.startsWith(expected);
+      }
+      // No modifier: Sigma equality. A list-valued field matches if any
+      // element strictly equals the expected scalar.
+      if (Array.isArray(actual)) return actual.includes(expected);
+      return actual === expected;
+    };
+
+    if (!expectedList.some(oneMatches)) return false;
+  }
+  return true;
+}

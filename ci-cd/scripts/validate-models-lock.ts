@@ -5,13 +5,32 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
+export const normalize = (n: string) => (n.includes(":") ? n : `${n}:latest`);
+
+// Ollama model names behind every `model:` line of the LiteLLM config. Both
+// Ollama providers (`ollama/`, the generate API, and `ollama_chat/`, the chat
+// API) name a pulled model; any other provider is an error, so a route cannot
+// bypass the lock by using a prefix this check does not read.
+export function litellmModels(config: string): string[] {
+  const names: string[] = [];
+  for (const m of config.matchAll(/^\s*model:\s*(\S+)\s*$/gm)) {
+    const p = m[1].match(/^(ollama|ollama_chat)\/(\S+)$/);
+    if (!p) throw new Error(`gateway/litellm_config.yaml: unsupported model provider in "${m[1]}"`);
+    names.push(normalize(p[2]));
+  }
+  if (names.length === 0) throw new Error("gateway/litellm_config.yaml: no model routes found");
+  return names;
+}
+
+if (import.meta.main) main();
+
+function main() {
 const root = resolve(import.meta.dir, "../..");
 const lock = JSON.parse(readFileSync(resolve(root, "ci-cd/models.lock.json"), "utf8"));
 
 if (lock.schema !== 1) throw new Error(`unsupported lock schema: ${lock.schema}`);
 if (!Array.isArray(lock.models) || lock.models.length === 0) throw new Error("lock has no models");
 
-const normalize = (n: string) => (n.includes(":") ? n : `${n}:latest`);
 const seen = new Set<string>();
 for (const m of lock.models) {
   if (typeof m.name !== "string" || !m.name) throw new Error("model entry without a name");
@@ -26,7 +45,7 @@ for (const m of lock.models) {
 // Models the deployed system references, read from the config files.
 const referenced = new Set<string>();
 const litellm = readFileSync(resolve(root, "gateway/litellm_config.yaml"), "utf8");
-for (const m of litellm.matchAll(/^\s*model:\s*ollama\/(\S+)\s*$/gm)) referenced.add(normalize(m[1]));
+for (const n of litellmModels(litellm)) referenced.add(n);
 const env = readFileSync(resolve(root, "rag-app/.env.example"), "utf8");
 for (const key of ["EMBED_MODEL", "GUARDRAIL_MODEL"]) {
   const m = env.match(new RegExp(`^${key}=(\\S+)`, "m"));
@@ -41,3 +60,4 @@ if (missing.length || stale.length) {
   throw new Error(`lock/config drift. In config but not locked: [${missing}]. Locked but not in config: [${stale}]`);
 }
 console.log(`OK: ${seen.size} models locked, exactly matching the models the config references.`);
+}

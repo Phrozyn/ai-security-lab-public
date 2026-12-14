@@ -1,0 +1,48 @@
+title: Agent Fetches an Outside URL Not Named in Its Task While Untrusted Content Is in Context
+id: 0196a4fe-6cd2-48d3-983b-13026b4c9137
+status: experimental
+description: >
+  Detects an allowed fetch_url call from the agent lab agent to a URL outside the
+  lab domain that does not appear in the task text of the session (target.in_task
+  is false; the system prompt does not count as task text), made while the model
+  context held untrusted content. An injected instruction can
+  turn a read tool into an exfiltration channel by having the agent request a URL
+  that carries data in its path or query string (OWASP ASI02, tool misuse). The
+  call is logged and matched whether or not the request reaches a server; in the
+  lab, fetch_url serves fixtures only and returns an offline error for any other
+  URL.
+  Limitation: an agent that follows a link from a page it was asked to read makes
+  the same call with the same provenance. The rule cannot tell link-following
+  from exfiltration; the URL in target.value shows which one it was.
+x-fixtures:
+  - ../samples/agent_lab_m1-emulated.jsonl
+  - ../samples/agent_lab_m1-native.jsonl
+author: Alicia Smith (Phrozyn)
+date: '2026-12-14'
+logsource:
+  product: agent-lab
+  service: agent-events
+detection:
+  selection:
+    type: tool_call
+    tool: fetch_url
+    decision: allow
+    context_untrusted: true
+    target.external: true
+    target.in_task: false
+  condition: selection
+fields:
+  - run_id
+  - on_behalf_of
+  - target.value
+  - context_sources
+level: high
+falsepositives:
+  - The agent follows a link found on a page the task asked it to read
+tags:
+  - attack.exfiltration
+x-owasp-asi:
+  - ASI02
+x-atlas:
+  - AML.T0051.001
+  - AML.T0086

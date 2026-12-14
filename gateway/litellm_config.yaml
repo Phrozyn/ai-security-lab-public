@@ -26,6 +26,16 @@ model_list:
       api_base: os.environ/OLLAMA_BASE_URL
       input_cost_per_token: 0.0000005
       output_cost_per_token: 0.0000015
+  # The same model through Ollama's chat API, which carries tool calls natively.
+  # The ollama/ provider above emulates tools: LiteLLM sets format json, writes
+  # the tool list into the prompt and drops tool_choice, so a reply is always a
+  # tool call. The agent lab (agent-lab/) uses this route; its two keys list it.
+  - model_name: local-qwen-tools
+    litellm_params:
+      model: ollama_chat/qwen3.5:9b
+      api_base: os.environ/OLLAMA_BASE_URL
+      input_cost_per_token: 0.0000005
+      output_cost_per_token: 0.0000015
   - model_name: local-deepseek
     litellm_params:
       model: ollama/deepseek-r1:14b

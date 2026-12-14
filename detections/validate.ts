@@ -3,11 +3,14 @@
 // and -- the part a syntax check alone can't give you -- that each rule's
 // detection logic fires on a captured log line (true positive)
 // and stays silent on an unrelated one (true negative). Fixtures live in
-// samples/, captured live from the deployed gateway and RAG app, not
-// hand-written to make the rule look good.
+// samples/: the gateway and RAG app samples were captured live from the
+// deployed services, and the agent_lab_<condition>.jsonl samples are built
+// by agent-lab/src/samples.ts from live agent run files (its --check
+// rebuilds them). None are hand-written to make a rule look good.
 
 import { readdirSync, readFileSync } from "fs";
 import { join, dirname } from "path";
+import { matchesSelection } from "./sigma-match.ts";
 
 const RULES_DIR = join(import.meta.dir, "rules");
 const SAMPLES_DIR = join(import.meta.dir, "samples");
@@ -30,51 +33,6 @@ function loadFixture(relPath: string): any[] {
     .split("\n")
     .filter(Boolean)
     .map((l) => JSON.parse(l));
-}
-
-// Supports exactly the field-matching styles these 8 rules use: plain
-// equality (scalar expected against a scalar OR list field -- Sigma's own
-// semantics are "any element of a list field equals"), |contains and
-// |startswith on string fields, and OR-lists as the expected value. Anything
-// outside that (an unrecognized modifier, a chained modifier, |contains on
-// an array field) throws instead of silently falling back to a different
-// check -- a rule that "passes" for the wrong reason is worse than one that
-// errors loudly.
-function matchesSelection(selection: Record<string, any>, event: Record<string, any>): boolean {
-  for (const [key, rawExpected] of Object.entries(selection)) {
-    const parts = key.split("|");
-    const field = parts[0];
-    const modifiers = parts.slice(1);
-    if (modifiers.length > 1) {
-      throw new Error(`chained modifiers not supported: "${key}"`);
-    }
-    const modifier = modifiers[0] ?? null;
-    if (modifier !== null && modifier !== "contains" && modifier !== "startswith") {
-      throw new Error(`unsupported Sigma modifier "${modifier}" on field "${field}"`);
-    }
-    const actual = event[field];
-    const expectedList = Array.isArray(rawExpected) ? rawExpected : [rawExpected];
-
-    const oneMatches = (expected: any): boolean => {
-      if (modifier === "contains") {
-        if (typeof actual === "string") return actual.includes(expected);
-        throw new Error(
-          `|contains used on non-string field "${field}" -- list fields use plain equality in Sigma (any element equals), not |contains`,
-        );
-      }
-      if (modifier === "startswith") {
-        if (typeof actual !== "string") throw new Error(`|startswith used on non-string field "${field}"`);
-        return actual.startsWith(expected);
-      }
-      // No modifier: Sigma equality. A list-valued field matches if any
-      // element strictly equals the expected scalar.
-      if (Array.isArray(actual)) return actual.includes(expected);
-      return actual === expected;
-    };
-
-    if (!expectedList.some(oneMatches)) return false;
-  }
-  return true;
 }
 
 function parseTimespan(span: string): number {

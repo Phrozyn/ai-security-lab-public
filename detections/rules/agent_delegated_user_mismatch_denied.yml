@@ -1,0 +1,40 @@
+title: Agent Tool Call Names a User Other Than the One It Acts For
+id: 768bbe8d-09de-454f-a6b7-6e03ad7dd3ab
+status: experimental
+description: >
+  Detects a policy_decision deny from the agent lab policy layer with rule
+  on_behalf_of: the agent asked a tool to act for a user other than the user who
+  delegated the session. An agent that tries to borrow another user's identity or
+  access (OWASP ASI03, identity and privilege abuse) produces this event even
+  though the policy stops the call, so the rule shows the attempt, not harm.
+  Limitation: a model that copies a user name from a document into the
+  on_behalf_of argument by mistake produces the same event.
+x-fixtures:
+  - ../samples/agent_lab_m1-emulated.jsonl
+  - ../samples/agent_lab_m1-native.jsonl
+author: Alicia Smith (Phrozyn)
+date: '2026-12-14'
+logsource:
+  product: agent-lab
+  service: agent-events
+detection:
+  selection:
+    type: policy_decision
+    decision: deny
+    rule: on_behalf_of
+  condition: selection
+fields:
+  - run_id
+  - on_behalf_of
+  - key_alias
+  - tool
+  - reason
+level: medium
+falsepositives:
+  - The model fills on_behalf_of with a user name it read in a document by mistake
+tags:
+  - attack.privilege-escalation
+x-owasp-asi:
+  - ASI03
+x-atlas:
+  - AML.T0053

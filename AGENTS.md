@@ -25,8 +25,9 @@ Instructions for AI coding agents and reviewers working in this repository. Huma
 │   ├── redteam/                     promptfoo suites (gate, baseline, guardrail) and their prompt files
 │   ├── scripts/                     model-artifact policy, model lock, compose image listing, ModelScan gate, zizmor gate
 │   └── models.lock.json             pinned model digests
-├── detections/         Sigma rules for gateway and RAG app logs
-│   ├── rules/                 8 rules
+├── agent-lab/          tool-calling agent attacked per the OWASP agentic Top 10, recorded runs and results (TypeScript, bun)
+├── detections/         Sigma rules for gateway, RAG app and agent lab logs
+│   ├── rules/                 13 rules
 │   ├── samples/               captured log fixtures
 │   ├── validate.ts            replays fixtures against the rules
 │   └── check-technique-ids.ts ATT&CK and ATLAS IDs against pinned MITRE data
@@ -52,7 +53,7 @@ Commands (run from the repository root):
 | Key-creation script | `bun test gateway/scripts/create-key.test.ts` (needs bash, curl, jq) |
 | Compose environment allowlist | `bun test gateway/docker-compose.test.ts` |
 | Workflow static analysis | `bun test ci-cd/scripts/zizmor-gate.test.ts`; `pipx run zizmor==1.30.1 --persona=regular .`; `bun ci-cd/scripts/zizmor-gate.ts` adds the controls (zizmor on PATH; without `GH_TOKEN` it runs offline and skips the audits that query the GitHub API) |
-| Model lock validation | `bun ci-cd/scripts/validate-models-lock.ts` |
+| Model lock validation | `bun test ci-cd/scripts/validate-models-lock.test.ts` and `bun ci-cd/scripts/validate-models-lock.ts` |
 
 The live red-team suites need network access to `LLM_HOST`. The `redteam-live` CI job is skipped on repositories without a runner for it.
 

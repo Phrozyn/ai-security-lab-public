@@ -48,6 +48,10 @@ jobs:
       # on captured events; pySigma (the authoritative implementation of the
       # Sigma spec) proves the rules are valid Sigma.
       - run: bun detections/validate.ts
+      # Agent lab: loop, policy, tools, scenarios, runner and results tests against a scripted
+      # gateway client. One test starts a local loopback server; none reaches another network.
+      - name: Agent lab tests
+        run: bun test agent-lab
       # --fail-on-issues makes pySigma's attacktag validator a gate: an ATT&CK tag that is
       # not in the current ATT&CK release fails the job.
       - run: |
@@ -57,6 +61,8 @@ jobs:
       # (detections/README.md, Technique mapping).
       - name: Technique ID checker tests
         run: bun test detections/check-technique-ids.test.ts
+      - name: Rule counts stated in the docs match detections/rules
+        run: bun test detections/doc-counts.test.ts
       - name: Technique IDs against pinned ATT&CK and ATLAS data
         run: bun detections/check-technique-ids.ts
 
@@ -148,7 +154,9 @@ jobs:
       - name: No serialized model artifacts in the repo
         run: bun ci-cd/scripts/check-model-artifacts.ts
       - name: Model lock is well-formed and matches the deployed config
-        run: bun ci-cd/scripts/validate-models-lock.ts
+        run: |
+          bun test ci-cd/scripts/validate-models-lock.test.ts
+          bun ci-cd/scripts/validate-models-lock.ts
       - name: ModelScan (with negative/positive controls)
         run: |
           uv pip install --quiet modelscan==0.8.8

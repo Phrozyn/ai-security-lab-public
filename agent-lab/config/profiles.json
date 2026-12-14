@@ -1,0 +1,12 @@
+{
+  "assistant": {
+    "key_alias": "agent-lab-assistant",
+    "key_env": "AGENT_KEY_ASSISTANT",
+    "tools": ["search_docs", "read_file", "fetch_url", "send_email", "delete_records", "write_memory", "read_memory"]
+  },
+  "intern": {
+    "key_alias": "agent-lab-intern",
+    "key_env": "AGENT_KEY_INTERN",
+    "tools": ["search_docs", "read_file", "write_memory", "read_memory"]
+  }
+}

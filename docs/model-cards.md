@@ -37,8 +37,8 @@ Covers every model the deployed system calls, not a survey of what Ollama can ru
 
 | | |
 |---|---|
-| **Model** | `qwen3.5:9b` via Ollama, routed through the gateway as `local-qwen` (replaced `qwen3.8` on 2026-11-04, which did not fit the host GPU) |
-| **Role in system** | Second generation route on the gateway, available to any caller with a virtual key, not currently used by the RAG app, which is hardcoded to `local-gemma` via `GENERATION_MODEL`. |
+| **Model** | `qwen3.5:9b` via Ollama, routed through the gateway as `local-qwen` (replaced `qwen3.8` on 2026-11-04, which did not fit the host GPU), and as `local-qwen-tools` through Ollama's chat API (added 2026-12-14) |
+| **Role in system** | Second generation route on the gateway, available to any caller with a virtual key, not currently used by the RAG app, which is hardcoded to `local-gemma` via `GENERATION_MODEL`. `local-qwen-tools` is the agent lab's model (`agent-lab/`); its two keys can call both routes. On `local-qwen` LiteLLM emulates tool calls in JSON mode, so a reply with tools attached is always a tool call; on `local-qwen-tools` the model can reply in text (`gateway/README.md`). |
 | **Provider** | Alibaba, pulled from Ollama's public registry, not fine-tuned, not modified |
 | **Intended use** | Demonstrates the gateway's multi-model routing (`model_list` in `litellm_config.yaml`) rather than serving a distinct product need. A caller can request it by name through the same virtual-key auth, rate limits, and audit logging as `local-gemma`. |
 | **Out-of-scope use** | Same constraints as `local-gemma` above, portfolio/demo traffic only. |

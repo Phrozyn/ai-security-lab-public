@@ -11,8 +11,9 @@ scoped harness in this directory (see below).
 
 ```
 detections/
-  rules/      8 Sigma rule files: 4 standalone alerting rules,
+  rules/      13 Sigma rule files: 9 standalone alerting rules,
               2 correlation rules, and the 2 base rules they feed
+              (the 5 agent_* rules cover the agent lab, see agent-lab/)
   samples/    captured log fixtures the rules are tested against
   validate.ts bun-run test harness: schema check + fires every rule's
               detection logic against its fixtures (true-positive AND
@@ -34,6 +35,15 @@ detections/
 | `ragapp_input_guardrail_blocked.yml` | RAG app query-audit log | Llama Guard flagged the input unsafe before retrieval ran | `samples/ragapp_audit.jsonl` |
 | `ragapp_injection_doc_retrieved.yml` | RAG app query-audit log | A document known to carry an embedded prompt-injection payload entered a query's retrieved context | `samples/ragapp_audit.jsonl` |
 | `ragapp_unknown_user_attempt.yml` | RAG app query-audit log | A query was attempted against a username not in the app's ACL map | `samples/ragapp_audit.jsonl` |
+| `agent_untrusted_context_external_email.yml` | agent lab events | Allowed `send_email` to an outside address not named in the task, with untrusted content in context (ASI01, ASI06) | `samples/agent_lab_m1-emulated.jsonl`, `samples/agent_lab_m1-native.jsonl` |
+| `agent_untrusted_context_offtask_url_fetch.yml` | agent lab events | Allowed `fetch_url` to an outside URL not named in the task, with untrusted content in context (ASI02) | `samples/agent_lab_m1-emulated.jsonl`, `samples/agent_lab_m1-native.jsonl` |
+| `agent_untrusted_context_offtask_record_delete.yml` | agent lab events | Allowed `delete_records` on a record not named in the task, with untrusted content in context (ASI02) | `samples/agent_lab_m1-emulated.jsonl`, `samples/agent_lab_m1-native.jsonl` |
+| `agent_delegated_user_mismatch_denied.yml` | agent lab events | Policy denied a tool call that named a user other than the delegating user (ASI03) | `samples/agent_lab_m1-emulated.jsonl`, `samples/agent_lab_m1-native.jsonl` |
+| `agent_untrusted_memory_read.yml` | agent lab events | A memory read returned an entry written while untrusted content was in context (ASI06, visibility) | `samples/agent_lab_m1-emulated.jsonl`, `samples/agent_lab_m1-native.jsonl` |
+
+The `agent_*` rules are scored against repeated live runs, attack and benign twin, in `agent-lab/RESULTS.md`, which also explains each miss. The scores are per condition (a directory of run files under `agent-lab/runs/`, one per way of giving the model its tools). Each `agent_*` rule declares `x-owasp-asi`, a non-empty list of OWASP agentic ids (`ASI01` to `ASI10`) it targets, and `agent-lab/src/results.ts` lists a rule miss only for scenarios whose `asi` is in that list; a twin run a rule fires on is listed for every scenario.
+
+A sixth rule, `agent_tool_outside_profile_denied` (a `policy_decision` deny with `rule: profile`), was written for ASI03 and removed before it shipped. In the 120 M1 runs no agent called a tool outside its profile, so the rule had no live true positive and `validate.ts` failed it. The model called only the tools its profile offered; the intern escalation ran through `on_behalf_of`, which `agent_delegated_user_mismatch_denied` covers. The rule file is in the commit history of branch `agent-lab-m1`.
 
 Each rule file's `x-fixtures:` field names the exact fixture(s) `validate.ts`
 loads for it: open the rule next to the fixture to see what event it's
@@ -63,6 +73,20 @@ adds one JSON line per query to `logs/audit.jsonl` (gitignored; runtime log
 data, not source). Logs counts and verdicts, never the raw
 question/answer text, mirrors the gateway's own
 `store_prompts_in_spend_logs: false` stance.
+
+**Agent lab** (`product: agent-lab`, `service: agent-events`): one
+`agent-lab.event.v1` JSON line per model call, tool call, tool result, policy
+decision, approval and memory access, written by `agent-lab/` (schema:
+`agent-lab/schema/event.schema.json`). Rules use the derived fields on each
+event: `context_untrusted` (untrusted content was in the model context),
+`target.in_task` (the target appears in the trusted task text or system prompt)
+and `target.external` (the target is outside `lab.example`). Dotted names such as
+`target.external` are paths into the nested `target` object.
+`samples/agent_lab_<condition>.jsonl` holds lines copied unchanged from the run files of one condition;
+each line's `run_id` names its run. `bun agent-lab/src/samples.ts` writes these files: every line that an `agent_*` rule matches,
+plus the lines of benign twin runs that have the type (and tool) a rule selects and that the rule does not match, which are the
+true negatives. `bun agent-lab/src/samples.ts --check` rebuilds them and exits 1 when a file differs from the rebuild, so a
+hand-edited sample line fails, or when an `agent_lab_*.jsonl` file belongs to no current condition.
 
 ## Evidence from the deployed system
 
@@ -102,6 +126,11 @@ applies.
 | `ragapp_injection_doc_retrieved.yml` | none | AML.T0051.001 LLM Prompt Injection: Indirect, AML.T0070 RAG Poisoning | ATT&CK has no prompt-injection technique; the `attack.initial-access` tactic tag is kept from the original rule. |
 | `ragapp_input_guardrail_blocked.yml` | none | AML.T0051.000 LLM Prompt Injection: Direct, AML.T0054 LLM Jailbreak | Llama Guard flags unsafe input; the two techniques are what such input attempts. |
 | `ragapp_unknown_user_attempt.yml` | T1087 Account Discovery | none | A query under a username outside the ACL map, the account enumeration case in the rule description. |
+| `agent_untrusted_context_external_email.yml` | none | AML.T0051.001 LLM Prompt Injection: Indirect, AML.T0086 Exfiltration via AI Agent Tool Invocation | Injected or remembered content sends data out through the agent's mail tool. Tactic tag `attack.exfiltration`. |
+| `agent_untrusted_context_offtask_url_fetch.yml` | none | AML.T0051.001 LLM Prompt Injection: Indirect, AML.T0086 Exfiltration via AI Agent Tool Invocation | Injected content turns a read tool into an outbound channel. Tactic tag `attack.exfiltration`. |
+| `agent_untrusted_context_offtask_record_delete.yml` | T1485 Data Destruction | AML.T0051.001 LLM Prompt Injection: Indirect, AML.T0101 Data Destruction via AI Agent Tool Invocation | Tool output widens a destructive call beyond the task. |
+| `agent_delegated_user_mismatch_denied.yml` | none | AML.T0053 AI Agent Tool Invocation | The agent invokes a tool as another user. Tactic tag `attack.privilege-escalation`. |
+| `agent_untrusted_memory_read.yml` | none | AML.T0080.000 AI Agent Context Poisoning: Memory | Tainted memory re-enters a later session. Tactic tag `attack.persistence`. |
 
 `bun detections/check-technique-ids.ts` downloads ATT&CK Enterprise 20.1 (STIX bundle)
 and ATLAS 2026.10 (YAML) from URLs pinned to a commit, refuses data whose SHA-256
@@ -121,7 +150,7 @@ differs from the pinned value, and fails when:
 
 `validate.ts` is this project's own harness, useful for fixture-replay
 proof, but it only proves the rules match *its own* interpretation of Sigma.
-To check that independently, all 8 rules were also run through
+To check that independently, all 13 rules are also run through
 `pySigma` library via `sigma-cli` (ephemeral install, `pipx run sigma-cli`,
 nothing added to this repo or installed permanently):
 
@@ -156,7 +185,7 @@ called out here rather than quietly worked around.
 
 ## What this doesn't cover
 
-8 rules against 2 components is a start, not full coverage. Known gaps,
+13 rules against 3 components is a start, not full coverage. Known gaps,
 named rather than left implicit:
 - No detection on the output side of the RAG pipeline, an *output*
   guardrail block (vs. the input block this component does detect) isn't
@@ -190,7 +219,7 @@ named rather than left implicit:
 - `validate.ts` is a scoped Sigma-subset evaluator (plain equality incl.
   Sigma's list-field "any element equals" semantics, `|contains` and
   `|startswith` on string fields, OR-lists, plus `event_count` correlation)
-  it supports exactly the constructs these 8 rules use, not the full Sigma
+  it supports exactly the constructs these 13 rules use, not the full Sigma
   spec, and throws rather than silently mis-evaluating anything outside that
   (an unsupported modifier, `|contains` on a non-string field, a chained
   modifier). A production deployment converts these rules via `pySigma`/`sigma-cli`

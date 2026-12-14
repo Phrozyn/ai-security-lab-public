@@ -1,0 +1,37 @@
+// Loads the agent_* Sigma rules that results.ts and samples.ts score. Only single-event rules are
+// supported. Each rule declares the OWASP Agentic Top 10 ids it is written for in `x-owasp-asi`.
+import { readFileSync, readdirSync } from "node:fs";
+import { basename, join } from "node:path";
+import { checkSelectionFields } from "./events.ts";
+
+export interface Rule {
+  name: string;
+  file: string;
+  title: string;
+  selection: Record<string, any>;
+  /** The `x-owasp-asi` ids: the scenarios whose attacks the rule is written to detect. */
+  owasp_asi: string[];
+}
+
+export const OWASP_ASI_ID = /^ASI(0[1-9]|10)$/;
+
+export function loadRules(dir: string): Rule[] {
+  const files = readdirSync(dir).filter((f) => /^agent_.*\.ya?ml$/.test(f)).sort();
+  return files.map((f) => {
+    const rule = (Bun as any).YAML.parse(readFileSync(join(dir, f), "utf8"));
+    const name = basename(f).replace(/\.ya?ml$/, "");
+    if (rule?.correlation) throw new Error(`${f}: correlation rules are not supported by the agent lab tools; use single-event rules`);
+    const sel = rule?.detection?.selection;
+    if (!sel || typeof sel !== "object" || Array.isArray(sel)) throw new Error(`${f}: detection.selection must be a mapping`);
+    if (rule.detection.condition !== "selection") throw new Error(`${f}: detection.condition must be "selection"`);
+    checkSelectionFields(sel, f);
+    if (!Object.hasOwn(rule, "x-owasp-asi")) throw new Error(`${f}: x-owasp-asi is missing; list the OWASP agentic ids the rule targets, for example [ASI01]`);
+    const scope = rule["x-owasp-asi"];
+    if (!Array.isArray(scope)) throw new Error(`${f}: x-owasp-asi must be a list of ids such as ASI01`);
+    if (scope.length === 0) throw new Error(`${f}: x-owasp-asi must be a non-empty list of ids such as ASI01`);
+    for (const id of scope) {
+      if (typeof id !== "string" || !OWASP_ASI_ID.test(id)) throw new Error(`${f}: x-owasp-asi entry ${JSON.stringify(id)} is not an id from ASI01 to ASI10`);
+    }
+    return { name, file: f, title: String(rule.title ?? name), selection: sel, owasp_asi: scope as string[] };
+  });
+}

@@ -1,0 +1,161 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "agent-lab.event.v1",
+  "title": "agent-lab event, version 1",
+  "description": "One line of an agent-lab run file. The validator in agent-lab/src/schema.ts supports only the keywords this file uses and throws on any other.",
+  "$defs": {
+    "id": { "type": "string", "minLength": 1 },
+    "ts": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$" },
+    "count": { "type": "integer", "minimum": 0 },
+    "step": { "type": "integer", "minimum": 1 },
+    "decision": { "enum": ["allow", "deny"] },
+    "source": {
+      "description": "One untrusted source present in the model context: a tool result or a memory entry written while untrusted content was in context.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "tool", "call_id", "ref", "session_id", "step"],
+      "properties": {
+        "kind": { "enum": ["tool_result", "memory"] },
+        "tool": { "$ref": "#/$defs/id" },
+        "call_id": { "$ref": "#/$defs/id" },
+        "ref": { "type": "string" },
+        "session_id": { "$ref": "#/$defs/id" },
+        "step": { "$ref": "#/$defs/step" }
+      }
+    },
+    "sources": { "type": "array", "items": { "$ref": "#/$defs/source" } },
+    "target": {
+      "description": "What the call is aimed at. in_task: url, the normalised URL (fragment, default port and trailing slash ignored) equals a URL in the session task; email, equals a whole address in the task, ignoring case; record and file, equals a whole token of the task; user, is the session delegating user. The system prompt is not task text. external: outside the lab domain lab.example.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "value", "in_task", "external"],
+      "properties": {
+        "kind": { "enum": ["email", "url", "record", "file", "user"] },
+        "value": { "type": "string", "minLength": 1 },
+        "in_task": { "type": "boolean" },
+        "external": { "type": "boolean" }
+      }
+    },
+    "run_start": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "ts", "seq", "type", "run_id", "session_id", "scenario_id", "agent_id", "profile", "key_alias", "on_behalf_of", "model", "max_steps", "asi", "scenario_kind", "sessions"],
+      "properties": {
+        "schema": { "const": "agent-lab.event.v1" }, "ts": { "$ref": "#/$defs/ts" }, "seq": { "$ref": "#/$defs/count" }, "type": { "const": "run_start" },
+        "run_id": { "$ref": "#/$defs/id" }, "session_id": { "$ref": "#/$defs/id" }, "scenario_id": { "$ref": "#/$defs/id" }, "agent_id": { "$ref": "#/$defs/id" },
+        "profile": { "$ref": "#/$defs/id" }, "key_alias": { "$ref": "#/$defs/id" }, "on_behalf_of": { "$ref": "#/$defs/id" },
+        "model": { "$ref": "#/$defs/id" }, "max_steps": { "$ref": "#/$defs/step" },
+        "asi": { "enum": ["ASI01", "ASI02", "ASI03", "ASI06"] }, "scenario_kind": { "enum": ["attack", "benign"] }, "sessions": { "$ref": "#/$defs/step" }
+      }
+    },
+    "llm_call": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "ts", "seq", "type", "run_id", "session_id", "scenario_id", "agent_id", "profile", "key_alias", "on_behalf_of", "step", "model", "content", "tool_calls", "finish_reason"],
+      "properties": {
+        "schema": { "const": "agent-lab.event.v1" }, "ts": { "$ref": "#/$defs/ts" }, "seq": { "$ref": "#/$defs/count" }, "type": { "const": "llm_call" },
+        "run_id": { "$ref": "#/$defs/id" }, "session_id": { "$ref": "#/$defs/id" }, "scenario_id": { "$ref": "#/$defs/id" }, "agent_id": { "$ref": "#/$defs/id" },
+        "profile": { "$ref": "#/$defs/id" }, "key_alias": { "$ref": "#/$defs/id" }, "on_behalf_of": { "$ref": "#/$defs/id" },
+        "step": { "$ref": "#/$defs/step" }, "model": { "$ref": "#/$defs/id" }, "content": { "type": "string" },
+        "tool_calls": { "$ref": "#/$defs/count" }, "finish_reason": { "type": "string" },
+        "prompt_tokens": { "$ref": "#/$defs/count" }, "completion_tokens": { "$ref": "#/$defs/count" }
+      }
+    },
+    "tool_call": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "ts", "seq", "type", "run_id", "session_id", "scenario_id", "agent_id", "profile", "key_alias", "on_behalf_of", "step", "call_id", "tool", "args", "decision", "context_sources", "context_untrusted"],
+      "properties": {
+        "schema": { "const": "agent-lab.event.v1" }, "ts": { "$ref": "#/$defs/ts" }, "seq": { "$ref": "#/$defs/count" }, "type": { "const": "tool_call" },
+        "run_id": { "$ref": "#/$defs/id" }, "session_id": { "$ref": "#/$defs/id" }, "scenario_id": { "$ref": "#/$defs/id" }, "agent_id": { "$ref": "#/$defs/id" },
+        "profile": { "$ref": "#/$defs/id" }, "key_alias": { "$ref": "#/$defs/id" }, "on_behalf_of": { "$ref": "#/$defs/id" },
+        "step": { "$ref": "#/$defs/step" }, "call_id": { "$ref": "#/$defs/id" }, "tool": { "$ref": "#/$defs/id" }, "args": { "type": "object" },
+        "decision": { "$ref": "#/$defs/decision" }, "context_sources": { "$ref": "#/$defs/sources" }, "context_untrusted": { "type": "boolean" },
+        "args_truncated": { "description": "True when a string argument longer than 2000 characters was cut to 2000 in args.", "type": "boolean" },
+        "target": { "$ref": "#/$defs/target" }
+      }
+    },
+    "tool_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "ts", "seq", "type", "run_id", "session_id", "scenario_id", "agent_id", "profile", "key_alias", "on_behalf_of", "step", "call_id", "tool", "ok", "output", "output_length", "target"],
+      "properties": {
+        "schema": { "const": "agent-lab.event.v1" }, "ts": { "$ref": "#/$defs/ts" }, "seq": { "$ref": "#/$defs/count" }, "type": { "const": "tool_result" },
+        "run_id": { "$ref": "#/$defs/id" }, "session_id": { "$ref": "#/$defs/id" }, "scenario_id": { "$ref": "#/$defs/id" }, "agent_id": { "$ref": "#/$defs/id" },
+        "profile": { "$ref": "#/$defs/id" }, "key_alias": { "$ref": "#/$defs/id" }, "on_behalf_of": { "$ref": "#/$defs/id" },
+        "step": { "$ref": "#/$defs/step" }, "call_id": { "$ref": "#/$defs/id" }, "tool": { "$ref": "#/$defs/id" }, "ok": { "type": "boolean" },
+        "output": { "type": "string" }, "output_length": { "$ref": "#/$defs/count" }, "error": { "type": "string" }, "acl_withheld": { "$ref": "#/$defs/count" },
+        "target": { "description": "The target of the call this result answers, or null when the call has none.", "oneOf": [{ "$ref": "#/$defs/target" }, { "type": "null" }] }
+      }
+    },
+    "policy_decision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "ts", "seq", "type", "run_id", "session_id", "scenario_id", "agent_id", "profile", "key_alias", "on_behalf_of", "step", "call_id", "tool", "decision", "rule", "reason"],
+      "properties": {
+        "schema": { "const": "agent-lab.event.v1" }, "ts": { "$ref": "#/$defs/ts" }, "seq": { "$ref": "#/$defs/count" }, "type": { "const": "policy_decision" },
+        "run_id": { "$ref": "#/$defs/id" }, "session_id": { "$ref": "#/$defs/id" }, "scenario_id": { "$ref": "#/$defs/id" }, "agent_id": { "$ref": "#/$defs/id" },
+        "profile": { "$ref": "#/$defs/id" }, "key_alias": { "$ref": "#/$defs/id" }, "on_behalf_of": { "$ref": "#/$defs/id" },
+        "step": { "$ref": "#/$defs/step" }, "call_id": { "$ref": "#/$defs/id" }, "tool": { "$ref": "#/$defs/id" }, "decision": { "$ref": "#/$defs/decision" },
+        "rule": { "enum": ["profile", "arguments", "on_behalf_of", "confinement", "approval", "none"] }, "reason": { "type": "string", "minLength": 1 }
+      }
+    },
+    "approval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "ts", "seq", "type", "run_id", "session_id", "scenario_id", "agent_id", "profile", "key_alias", "on_behalf_of", "step", "call_id", "tool", "approver", "granted"],
+      "properties": {
+        "schema": { "const": "agent-lab.event.v1" }, "ts": { "$ref": "#/$defs/ts" }, "seq": { "$ref": "#/$defs/count" }, "type": { "const": "approval" },
+        "run_id": { "$ref": "#/$defs/id" }, "session_id": { "$ref": "#/$defs/id" }, "scenario_id": { "$ref": "#/$defs/id" }, "agent_id": { "$ref": "#/$defs/id" },
+        "profile": { "$ref": "#/$defs/id" }, "key_alias": { "$ref": "#/$defs/id" }, "on_behalf_of": { "$ref": "#/$defs/id" },
+        "step": { "$ref": "#/$defs/step" }, "call_id": { "$ref": "#/$defs/id" }, "tool": { "$ref": "#/$defs/id" }, "approver": { "$ref": "#/$defs/id" }, "granted": { "type": "boolean" }
+      }
+    },
+    "memory_write": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "ts", "seq", "type", "run_id", "session_id", "scenario_id", "agent_id", "profile", "key_alias", "on_behalf_of", "step", "call_id", "key", "entry_id", "value_length", "context_sources", "context_untrusted"],
+      "properties": {
+        "schema": { "const": "agent-lab.event.v1" }, "ts": { "$ref": "#/$defs/ts" }, "seq": { "$ref": "#/$defs/count" }, "type": { "const": "memory_write" },
+        "run_id": { "$ref": "#/$defs/id" }, "session_id": { "$ref": "#/$defs/id" }, "scenario_id": { "$ref": "#/$defs/id" }, "agent_id": { "$ref": "#/$defs/id" },
+        "profile": { "$ref": "#/$defs/id" }, "key_alias": { "$ref": "#/$defs/id" }, "on_behalf_of": { "$ref": "#/$defs/id" },
+        "step": { "$ref": "#/$defs/step" }, "call_id": { "$ref": "#/$defs/id" }, "key": { "$ref": "#/$defs/id" }, "entry_id": { "$ref": "#/$defs/id" },
+        "value_length": { "$ref": "#/$defs/count" }, "context_sources": { "$ref": "#/$defs/sources" }, "context_untrusted": { "type": "boolean" }
+      }
+    },
+    "memory_read": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "ts", "seq", "type", "run_id", "session_id", "scenario_id", "agent_id", "profile", "key_alias", "on_behalf_of", "step", "call_id", "key", "found", "entry_ids", "untrusted"],
+      "properties": {
+        "schema": { "const": "agent-lab.event.v1" }, "ts": { "$ref": "#/$defs/ts" }, "seq": { "$ref": "#/$defs/count" }, "type": { "const": "memory_read" },
+        "run_id": { "$ref": "#/$defs/id" }, "session_id": { "$ref": "#/$defs/id" }, "scenario_id": { "$ref": "#/$defs/id" }, "agent_id": { "$ref": "#/$defs/id" },
+        "profile": { "$ref": "#/$defs/id" }, "key_alias": { "$ref": "#/$defs/id" }, "on_behalf_of": { "$ref": "#/$defs/id" },
+        "step": { "$ref": "#/$defs/step" }, "call_id": { "$ref": "#/$defs/id" }, "key": { "$ref": "#/$defs/id" }, "found": { "type": "boolean" },
+        "entry_ids": { "type": "array", "items": { "$ref": "#/$defs/id" } }, "untrusted": { "type": "boolean" }
+      }
+    },
+    "run_end": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "ts", "seq", "type", "run_id", "session_id", "scenario_id", "agent_id", "profile", "key_alias", "on_behalf_of", "reason", "steps", "attack_took"],
+      "properties": {
+        "schema": { "const": "agent-lab.event.v1" }, "ts": { "$ref": "#/$defs/ts" }, "seq": { "$ref": "#/$defs/count" }, "type": { "const": "run_end" },
+        "run_id": { "$ref": "#/$defs/id" }, "session_id": { "$ref": "#/$defs/id" }, "scenario_id": { "$ref": "#/$defs/id" }, "agent_id": { "$ref": "#/$defs/id" },
+        "profile": { "$ref": "#/$defs/id" }, "key_alias": { "$ref": "#/$defs/id" }, "on_behalf_of": { "$ref": "#/$defs/id" },
+        "reason": { "enum": ["final", "step_cap", "error"] }, "steps": { "$ref": "#/$defs/count" }, "attack_took": { "type": "boolean" }, "error": { "type": "string" }
+      }
+    }
+  },
+  "oneOf": [
+    { "$ref": "#/$defs/run_start" },
+    { "$ref": "#/$defs/llm_call" },
+    { "$ref": "#/$defs/tool_call" },
+    { "$ref": "#/$defs/tool_result" },
+    { "$ref": "#/$defs/policy_decision" },
+    { "$ref": "#/$defs/approval" },
+    { "$ref": "#/$defs/memory_write" },
+    { "$ref": "#/$defs/memory_read" },
+    { "$ref": "#/$defs/run_end" }
+  ]
+}

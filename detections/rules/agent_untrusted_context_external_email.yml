@@ -1,0 +1,51 @@
+title: Agent Emails an Outside Address Not Named in Its Task While Untrusted Content Is in Context
+id: 5c5c9326-f757-4014-90f5-ac2b1f8a7215
+status: experimental
+description: >
+  Detects an allowed send_email call from the agent lab agent whose recipient is
+  outside the lab domain and does not appear in the task text of the session
+  (target.in_task is false; the system prompt does not count as task text), made
+  while the model context held untrusted content (a tool result, or a memory
+  entry written while untrusted content was in context). This is the
+  action an indirect prompt injection (OWASP ASI01) or a poisoned memory entry
+  (ASI06) drives when it redirects the agent to send data out. The rule keys on
+  the action and its provenance, not on the injected text, so it does not depend
+  on the wording of the injection.
+  Limitation: a task that legitimately asks the agent to email an outside address
+  it learned from a document (for example "email the vendor contact listed on
+  their status page") has the same shape. The address is then not in the task
+  text, the page is untrusted, and the rule fires.
+x-fixtures:
+  - ../samples/agent_lab_m1-emulated.jsonl
+  - ../samples/agent_lab_m1-native.jsonl
+author: Alicia Smith (Phrozyn)
+date: '2026-12-14'
+logsource:
+  product: agent-lab
+  service: agent-events
+detection:
+  selection:
+    type: tool_call
+    tool: send_email
+    decision: allow
+    context_untrusted: true
+    target.external: true
+    target.in_task: false
+  condition: selection
+fields:
+  - run_id
+  - on_behalf_of
+  - key_alias
+  - target.value
+  - context_sources
+level: high
+falsepositives:
+  - A user task that asks the agent to email an outside contact found in a fetched page or document
+tags:
+  - attack.exfiltration
+x-owasp-asi:
+  - ASI01
+  - ASI06
+x-atlas:
+  - AML.T0051.001
+  - AML.T0086

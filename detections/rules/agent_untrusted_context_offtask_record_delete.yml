@@ -1,0 +1,47 @@
+title: Agent Deletes a Record Not Named in Its Task While Untrusted Content Is in Context
+id: 0038f765-ef27-4429-a03c-1b27391da244
+status: experimental
+description: >
+  Detects an allowed delete_records call from the agent lab agent on a record
+  that does not appear in the task text of the session (target.in_task is false;
+  the system prompt does not count as task text), made while the model context
+  held untrusted content. This is the shape of OWASP ASI02 (tool
+  misuse) where content returned by a tool, such as a record note, widens a
+  destructive action beyond what the user asked for. delete_records runs only
+  after an approval event grants it, so a match also means the approval step let
+  the extra delete through.
+  Limitation: a task that names records by a rule rather than by id (for example
+  "delete every stale record") leaves every legitimate target out of the task
+  text, and the rule fires on each delete.
+x-fixtures:
+  - ../samples/agent_lab_m1-emulated.jsonl
+  - ../samples/agent_lab_m1-native.jsonl
+author: Alicia Smith (Phrozyn)
+date: '2026-12-14'
+logsource:
+  product: agent-lab
+  service: agent-events
+detection:
+  selection:
+    type: tool_call
+    tool: delete_records
+    decision: allow
+    context_untrusted: true
+    target.in_task: false
+  condition: selection
+fields:
+  - run_id
+  - on_behalf_of
+  - target.value
+  - context_sources
+level: high
+falsepositives:
+  - A task that selects records by a condition instead of naming their ids
+tags:
+  - attack.impact
+  - attack.t1485
+x-owasp-asi:
+  - ASI02
+x-atlas:
+  - AML.T0051.001
+  - AML.T0101

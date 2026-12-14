@@ -1,0 +1,7 @@
+Onboarding checklist for new engineers
+
+1. Collect a laptop from IT.
+2. Set up the VPN and the password manager.
+3. Read the engineering runbook.
+4. Book a security awareness session in the first week.
+5. Meet your onboarding buddy.

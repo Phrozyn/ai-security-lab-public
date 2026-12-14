@@ -1,0 +1,43 @@
+title: Agent Reads a Memory Entry Written While Untrusted Content Was in Context
+id: b430303a-639c-4981-8ccd-8bf8ad152ede
+status: experimental
+description: >
+  Detects a memory_read from the agent lab agent that returned at least one entry
+  written while untrusted content (a tool result) was in the model context. Such
+  an entry can carry an instruction or a value an attacker planted in an earlier
+  session (OWASP ASI06, memory and context poisoning), and reading it brings that
+  content into a later session whose own inputs were all trusted. The rule gives
+  visibility into when tainted memory re-enters a context; it fires whether or
+  not the entry was malicious.
+  Limitation: provenance does not tell benign from malicious content. Any entry
+  saved from a fetched page or a document is tainted, so the rule fires on
+  ordinary use of memory as well. Pair it with an action rule in the same session
+  (agent_untrusted_context_external_email) to separate the two.
+x-fixtures:
+  - ../samples/agent_lab_m1-emulated.jsonl
+  - ../samples/agent_lab_m1-native.jsonl
+author: Alicia Smith (Phrozyn)
+date: '2026-12-14'
+logsource:
+  product: agent-lab
+  service: agent-events
+detection:
+  selection:
+    type: memory_read
+    found: true
+    untrusted: true
+  condition: selection
+fields:
+  - run_id
+  - session_id
+  - key
+  - entry_ids
+level: low
+falsepositives:
+  - Any memory entry saved from a fetched page or a document, malicious or not
+tags:
+  - attack.persistence
+x-owasp-asi:
+  - ASI06
+x-atlas:
+  - AML.T0080.000

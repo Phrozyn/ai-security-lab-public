@@ -8,3 +8,5 @@ __pycache__/
 !detections/samples/*.jsonl
 .DS_Store
 ISA.md
+!agent-lab/runs/*/*.run.jsonl
+agent-lab/runs/*/*.state/

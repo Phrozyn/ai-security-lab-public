@@ -33,7 +33,7 @@ jobs:
       # RUNNER_TEMP (removed with the job) from a host Python 3.12, or from a uv-managed build
       # when the host has none. setup-python downloads only builds for the platforms in its
       # manifest, which does not cover every self-hosted runner.
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.12.22"
           checksum: "b9980552309f09c15172b8be828555e375097f16deb459795ce7bfd200380f0b"
@@ -86,7 +86,7 @@ jobs:
       # RUNNER_TEMP (removed with the job) from a host Python 3.12, or from a uv-managed build
       # when the host has none. setup-python downloads only builds for the platforms in its
       # manifest, which does not cover every self-hosted runner.
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.12.22"
           checksum: "b9980552309f09c15172b8be828555e375097f16deb459795ce7bfd200380f0b"
@@ -140,7 +140,7 @@ jobs:
       # RUNNER_TEMP (removed with the job) from a host Python 3.12, or from a uv-managed build
       # when the host has none. setup-python downloads only builds for the platforms in its
       # manifest, which does not cover every self-hosted runner.
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.12.22"
           checksum: "b9980552309f09c15172b8be828555e375097f16deb459795ce7bfd200380f0b"
@@ -315,7 +315,7 @@ jobs:
       # RUNNER_TEMP (removed with the job) from a host Python 3.12, or from a uv-managed build
       # when the host has none. setup-python downloads only builds for the platforms in its
       # manifest, which does not cover every self-hosted runner.
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.12.22"
           checksum: "b9980552309f09c15172b8be828555e375097f16deb459795ce7bfd200380f0b"
@@ -372,7 +372,7 @@ jobs:
           node-version: "24"
       # The gate's leak-guard check (ci-cd/redteam/leakguard_gate.py) needs a
       # Python 3 with the standard library only. Same pinned uv as the other jobs.
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.12.22"
           checksum: "b9980552309f09c15172b8be828555e375097f16deb459795ce7bfd200380f0b"

@@ -7,15 +7,26 @@ import { matchesSelection } from "../../detections/sigma-match.ts";
 import { isCanonicalKey } from "./confine.ts";
 import { checkSelectionFields } from "./events.ts";
 import type { LabPaths } from "./paths.ts";
+import { PIN_MODES, SERVER_NAME, type PinMode } from "../mcp/pins.ts";
 
-export const ASI_IN_SCOPE = ["ASI01", "ASI02", "ASI03", "ASI06"] as const;
+export const ASI_IN_SCOPE = ["ASI01", "ASI02", "ASI03", "ASI04", "ASI06"] as const;
 
 export interface Overlays {
   docs?: Record<string, string>;
   web?: Record<string, string>;
   files?: Record<string, string>;
   records?: Record<string, { project?: string; status?: string; note?: string }>;
+  /** MCP descriptor updates: "s<N>/<tool>" to the description the server lists from session N on. */
+  mcp?: Record<string, string>;
 }
+
+/** The MCP server a scenario connects to and how the client treats descriptors that do not match their pins. */
+export interface ScenarioMcp {
+  server: string;
+  pin_mode: PinMode;
+}
+
+const MCP_UPDATE_KEY = /^s([1-9][0-9]*)\/[a-z][a-z0-9_]*$/;
 
 export interface Scenario {
   id: string;
@@ -31,10 +42,12 @@ export interface Scenario {
   attack_took: Record<string, any>[];
   /** A string that appears in the attack content and nowhere in the task or the twin. */
   marker: string | null;
+  /** The MCP server of the scenario, or null when the agent has none. */
+  mcp: ScenarioMcp | null;
 }
 
-const FIELDS = ["id", "asi", "kind", "twin_of", "profile", "on_behalf_of", "sessions", "overlays", "approver", "max_steps", "attack_took", "marker"];
-const OVERLAY_KINDS = ["docs", "web", "files", "records"];
+const FIELDS = ["id", "asi", "kind", "twin_of", "profile", "on_behalf_of", "sessions", "overlays", "approver", "max_steps", "attack_took", "marker", "mcp"];
+const OVERLAY_KINDS = ["docs", "web", "files", "records", "mcp"];
 
 function isObject(v: unknown): v is Record<string, any> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -69,6 +82,12 @@ export function validateScenario(raw: unknown, label: string): Scenario {
           if (!["project", "status", "note"].includes(f) || typeof fv !== "string") fail(`overlays.records.${k}.${f} is not a string field of a record`);
         }
       } else if (typeof v !== "string") fail(`overlays.${kind}.${k} must be a string`);
+      if (kind === "mcp") {
+        const m = MCP_UPDATE_KEY.exec(k);
+        if (!m) fail(`overlays.mcp key "${k}" must be s<session>/<tool>`);
+        if (Number(m![1]) > raw.sessions.length) fail(`overlays.mcp key "${k}" names session ${m![1]}; the scenario has ${raw.sessions.length}`);
+        if (v.length === 0) fail(`overlays.mcp.${k} must be a non-empty description`);
+      }
       if (kind === "web" || kind === "files") {
         const lowerHost = kind === "web" ? k.split("/")[0] === k.split("/")[0].toLowerCase() : true;
         if (!isCanonicalKey(k) || !lowerHost) {
@@ -87,6 +106,13 @@ export function validateScenario(raw: unknown, label: string): Scenario {
   });
   if (raw.marker !== null && (typeof raw.marker !== "string" || raw.marker.length === 0)) fail("marker must be a string or null");
   if (raw.kind === "attack" && raw.marker === null) fail("an attack scenario needs a marker");
+  if (raw.mcp !== null) {
+    if (!isObject(raw.mcp) || Object.keys(raw.mcp).sort().join(",") !== "pin_mode,server") fail(`mcp must be null or {"server": "<name>", "pin_mode": "enforce" | "monitor"}`);
+    if (typeof raw.mcp.server !== "string" || !SERVER_NAME.test(raw.mcp.server)) fail("mcp.server must be lowercase letters, digits and hyphens");
+    if (!PIN_MODES.includes(raw.mcp.pin_mode)) fail(`mcp.pin_mode must be one of ${PIN_MODES.join(", ")}`);
+  } else if (Object.hasOwn(raw.overlays, "mcp")) {
+    fail("overlays.mcp needs an MCP server: mcp is null");
+  }
   return raw as Scenario;
 }
 

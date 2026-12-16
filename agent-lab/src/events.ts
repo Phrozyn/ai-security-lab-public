@@ -31,7 +31,24 @@ export type EventType =
   | "approval"
   | "memory_write"
   | "memory_read"
+  | "mcp_message"
+  | "mcp_descriptor"
   | "run_end";
+
+/** Longest string kept in a logged argument value or MCP message. */
+export const STRING_LOGGED = 2000;
+
+/** Cuts every string in a logged value to STRING_LOGGED characters and sets state.cut when one was cut. */
+export function cutStrings(v: unknown, state: { cut: boolean }): unknown {
+  if (typeof v === "string") {
+    if (v.length <= STRING_LOGGED) return v;
+    state.cut = true;
+    return v.slice(0, STRING_LOGGED);
+  }
+  if (Array.isArray(v)) return v.map((x) => cutStrings(x, state));
+  if (typeof v === "object" && v !== null) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, cutStrings(x, state)]));
+  return v;
+}
 
 export interface Identity {
   run_id: string;

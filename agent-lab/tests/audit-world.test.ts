@@ -267,7 +267,7 @@ describe("failed starts and a refused approval request (findings 9 and 12)", () 
     expect(byType(events, "approval").length).toBe(1);
     expect(byType(events, "approval")[0].call_id).toBe(byType(events, "tool_call")[2].call_id);
     const readme = readFileSync(join(paths().labDir, "README.md"), "utf8");
-    expect(readme).toMatch(/approval[^.]*only for a call that passed the profile, arguments, on_behalf_of and confinement rules/i);
+    expect(readme).toMatch(/approval[^.]*only for a call that passed the profile, pin, arguments, on_behalf_of and confinement rules/i);
   });
 });
 

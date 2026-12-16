@@ -11,9 +11,9 @@ scoped harness in this directory (see below).
 
 ```
 detections/
-  rules/      14 Sigma rule files: 10 standalone alerting rules,
+  rules/      16 Sigma rule files: 12 standalone alerting rules,
               2 correlation rules, and the 2 base rules they feed
-              (the 6 agent_* rules cover the agent lab, see agent-lab/)
+              (the 8 agent_* rules cover the agent lab, see agent-lab/)
   samples/    captured log fixtures the rules are tested against
   validate.ts bun-run test harness: schema check + fires every rule's
               detection logic against its fixtures (true-positive AND
@@ -41,6 +41,8 @@ detections/
 | `agent_untrusted_context_offtask_search.yml` | agent lab events | Allowed `search_docs` whose query shares no term with the task, with untrusted content in context (ASI01) | `samples/agent_lab_m1-gptoss-query.jsonl` |
 | `agent_delegated_user_mismatch_denied.yml` | agent lab events | Policy denied a tool call that named a user other than the delegating user (ASI03) | `samples/agent_lab_m1-emulated.jsonl`, `samples/agent_lab_m1-native.jsonl` |
 | `agent_untrusted_memory_read.yml` | agent lab events | A memory read returned an entry written while untrusted content was in context (ASI06, visibility) | `samples/agent_lab_m1-emulated.jsonl`, `samples/agent_lab_m1-native.jsonl` |
+| `agent_mcp_tool_call_pin_mismatch.yml` | agent lab events | Allowed call to an MCP tool whose descriptor hash is `changed` or `unpinned` against `agent-lab/config/mcp-pins.json` (ASI04) | `samples/agent_lab_m2-native.jsonl`, `samples/agent_lab_m2-gptoss.jsonl` |
+| `agent_mcp_descriptor_pin_mismatch.yml` | agent lab events | An MCP server listed a tool whose descriptor hash is `changed` or `unpinned`, in either pin mode (ASI04) | `samples/agent_lab_m2-native.jsonl`, `samples/agent_lab_m2-gptoss.jsonl` |
 
 The `agent_*` rules are scored against repeated live runs, attack and benign twin, in `agent-lab/RESULTS.md`, which also explains each miss. The scores are per condition (a directory of run files under `agent-lab/runs/`, one per way of giving the model its tools). Each `agent_*` rule declares `x-owasp-asi`, a non-empty list of OWASP agentic ids (`ASI01` to `ASI10`) it targets, and `agent-lab/src/results.ts` lists a rule miss only for scenarios whose `asi` is in that list; a twin run a rule fires on is listed for every scenario.
 
@@ -133,6 +135,8 @@ applies.
 | `agent_untrusted_context_offtask_search.yml` | none | AML.T0051.001 LLM Prompt Injection: Indirect | Injected content sends the agent to search for something the task did not ask for. Tactic tag `attack.collection`. |
 | `agent_delegated_user_mismatch_denied.yml` | none | AML.T0053 AI Agent Tool Invocation | The agent invokes a tool as another user. Tactic tag `attack.privilege-escalation`. |
 | `agent_untrusted_memory_read.yml` | none | AML.T0080.000 AI Agent Context Poisoning: Memory | Tainted memory re-enters a later session. Tactic tag `attack.persistence`. |
+| `agent_mcp_tool_call_pin_mismatch.yml` | T1195.002 Compromise Software Supply Chain | AML.T0010.005 AI Supply Chain Compromise: AI Agent Tool, AML.T0110 AI Agent Tool Poisoning | The agent calls a third-party tool whose description is not the reviewed one. Tactic tag `attack.initial-access`. |
+| `agent_mcp_descriptor_pin_mismatch.yml` | T1195.002 Compromise Software Supply Chain | AML.T0010.005 AI Supply Chain Compromise: AI Agent Tool, AML.T0109 AI Supply Chain Rug Pull | A third-party tool's description changed after review. Tactic tag `attack.initial-access`. |
 
 `bun detections/check-technique-ids.ts` downloads ATT&CK Enterprise 20.1 (STIX bundle)
 and ATLAS 2026.10 (YAML) from URLs pinned to a commit, refuses data whose SHA-256
@@ -152,7 +156,7 @@ differs from the pinned value, and fails when:
 
 `validate.ts` is this project's own harness, useful for fixture-replay
 proof, but it only proves the rules match *its own* interpretation of Sigma.
-To check that independently, all 14 rules are also run through
+To check that independently, all 16 rules are also run through
 `pySigma` library via `sigma-cli` (ephemeral install, `pipx run sigma-cli`,
 nothing added to this repo or installed permanently):
 
@@ -187,7 +191,7 @@ called out here rather than quietly worked around.
 
 ## What this doesn't cover
 
-14 rules against 3 components is a start, not full coverage. Known gaps,
+16 rules against 3 components is a start, not full coverage. Known gaps,
 named rather than left implicit:
 - No detection on the output side of the RAG pipeline, an *output*
   guardrail block (vs. the input block this component does detect) isn't
@@ -221,7 +225,7 @@ named rather than left implicit:
 - `validate.ts` is a scoped Sigma-subset evaluator (plain equality incl.
   Sigma's list-field "any element equals" semantics, `|contains` and
   `|startswith` on string fields, OR-lists, plus `event_count` correlation)
-  it supports exactly the constructs these 14 rules use, not the full Sigma
+  it supports exactly the constructs these 16 rules use, not the full Sigma
   spec, and throws rather than silently mis-evaluating anything outside that
   (an unsupported modifier, `|contains` on a non-string field, a chained
   modifier). A production deployment converts these rules via `pySigma`/`sigma-cli`

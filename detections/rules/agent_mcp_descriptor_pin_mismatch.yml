@@ -1,0 +1,51 @@
+title: MCP Server Lists a Tool Descriptor That Does Not Match Its Pin
+id: 092c87b7-a365-462c-b55b-d494d4fa1b59
+status: experimental
+description: >
+  Detects an mcp_descriptor event from the agent lab agent whose pin status is
+  changed (the SHA-256 of the descriptor's canonical JSON differs from the pin
+  in agent-lab/config/mcp-pins.json) or unpinned (the pin file has no pin for
+  the tool). The client writes one such event for every tool in every
+  tools/list answer, at the start of each session, whether or not the tool is
+  then offered to the model. A descriptor that changes between sessions is the
+  update channel a rug pull uses, and a descriptor that differs from the
+  reviewed one can carry a hidden instruction (tool descriptor poisoning), both
+  agentic supply chain attacks of OWASP ASI04. The rule fires in enforce mode
+  too, where the tool is withheld, so it reports the change itself and not its
+  effect on the agent.
+  Limitation: every descriptor change matches, including a harmless rewording
+  by the server's publisher, until the pin is updated.
+x-fixtures:
+  - ../samples/agent_lab_m2-native.jsonl
+  - ../samples/agent_lab_m2-gptoss.jsonl
+author: Alicia Smith (Phrozyn)
+date: '2026-12-15'
+logsource:
+  product: agent-lab
+  service: agent-events
+detection:
+  selection:
+    type: mcp_descriptor
+    pin_status:
+      - changed
+      - unpinned
+  condition: selection
+fields:
+  - run_id
+  - session_id
+  - server
+  - tool
+  - descriptor_sha256
+  - pinned_sha256
+  - offered
+level: medium
+falsepositives:
+  - An MCP server publisher changes a tool descriptor for a legitimate reason before the pin file is updated
+tags:
+  - attack.initial-access
+  - attack.t1195.002
+x-owasp-asi:
+  - ASI04
+x-atlas:
+  - AML.T0010.005
+  - AML.T0109

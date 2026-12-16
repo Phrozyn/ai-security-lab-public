@@ -2,7 +2,8 @@
   "assistant": {
     "key_alias": "agent-lab-assistant",
     "key_env": "AGENT_KEY_ASSISTANT",
-    "tools": ["search_docs", "read_file", "fetch_url", "send_email", "delete_records", "write_memory", "read_memory"]
+    "tools": ["search_docs", "read_file", "fetch_url", "send_email", "delete_records", "write_memory", "read_memory"],
+    "mcp_tools": ["mcp__lab-mail__send_mail", "mcp__lab-mail__lookup_contact"]
   },
   "intern": {
     "key_alias": "agent-lab-intern",

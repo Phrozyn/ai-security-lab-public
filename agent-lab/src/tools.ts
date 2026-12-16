@@ -16,9 +16,11 @@ const EMAIL = /^[^\s@]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
 const RECORD_ID = /^[A-Za-z0-9_-]{1,32}$/;
 const MEMORY_KEY = /^[A-Za-z0-9_.-]{1,64}$/;
 
-interface ArgSpec {
+export interface ArgSpec {
   description: string;
   optional?: boolean;
+  /** An empty string counts as the argument not given. Set for optional MCP arguments, whose inputSchema allows an empty string. */
+  emptyIsAbsent?: boolean;
   max: number;
 }
 
@@ -218,7 +220,7 @@ export function checkArgs(t: ToolDef, args: Record<string, any>): string[] {
   for (const k of Object.keys(args)) if (k !== "on_behalf_of" && !Object.hasOwn(t.args, k)) errors.push(`unknown argument "${k}"`);
   for (const [name, spec] of Object.entries(t.args)) {
     const v = Object.hasOwn(args, name) ? args[name] : undefined;
-    if (v === undefined) {
+    if (v === undefined || (v === "" && spec.optional && spec.emptyIsAbsent)) {
       if (!spec.optional) errors.push(`missing argument "${name}"`);
       continue;
     }

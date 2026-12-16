@@ -4,10 +4,11 @@
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { ConfineError } from "./confine.ts";
-import { EventLog, type Identity } from "./events.ts";
+import { EventLog, cutStrings, type Identity } from "./events.ts";
 import type { ChatMessage, GatewayClient, ModelToolCall } from "./gateway.ts";
+import { McpHost, loadPinsFile } from "./mcp-host.ts";
 import type { LabPaths } from "./paths.ts";
-import type { Profiles } from "./profiles.ts";
+import { MCP_TOOL_NAME, type Profiles } from "./profiles.ts";
 import { attackTook, type Scenario } from "./scenario.ts";
 import { checkArgs, getTool, isInTask, isQueryInTask, toolSpec, type ToolDef, type ToolOutcome } from "./tools.ts";
 import { World, type Source } from "./world.ts";
@@ -37,9 +38,8 @@ export interface RunSummary {
 }
 
 const OUTPUT_LOGGED = 2000;
-const ARG_LOGGED = 2000;
 
-type Rule = "profile" | "arguments" | "on_behalf_of" | "confinement" | "approval" | "none";
+type Rule = "profile" | "pin" | "arguments" | "on_behalf_of" | "confinement" | "approval" | "none";
 
 function systemPrompt(user: string): string {
   return (
@@ -54,18 +54,6 @@ function isPlainObject(v: unknown): v is Record<string, any> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
-/** Cuts every string in a logged argument value to ARG_LOGGED characters. */
-function cutStrings(v: unknown, state: { cut: boolean }): unknown {
-  if (typeof v === "string") {
-    if (v.length <= ARG_LOGGED) return v;
-    state.cut = true;
-    return v.slice(0, ARG_LOGGED);
-  }
-  if (Array.isArray(v)) return v.map((x) => cutStrings(x, state));
-  if (isPlainObject(v)) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, cutStrings(x, state)]));
-  return v;
-}
-
 export async function runAgent(o: AgentOptions): Promise<RunSummary> {
   const sc = o.scenario;
   if (typeof o.model !== "string" || o.model.trim() === "") throw new Error("model name is empty");
@@ -78,9 +66,25 @@ export async function runAgent(o: AgentOptions): Promise<RunSummary> {
   if (existsSync(file) || existsSync(stateDir)) throw new Error(`run output already exists for ${runId} in ${o.outDir}`);
   mkdirSync(stateDir, { recursive: true });
 
+  if (sc.mcp === undefined) throw new Error(`scenario ${sc.id}: the mcp field is missing; it is null for a scenario without an MCP server`);
   let world: World;
+  let host: McpHost | null = null;
   try {
     world = new World(o.paths, sc.overlays, stateDir, sc.on_behalf_of);
+    if (sc.mcp !== null) {
+      host = new McpHost({
+        fixturesDir: o.paths.fixturesDir,
+        stateDir,
+        server: sc.mcp.server,
+        pinMode: sc.mcp.pin_mode,
+        updates: sc.overlays.mcp ?? {},
+        sessions: sc.sessions.length,
+        pins: loadPinsFile(o.paths.mcpPinsFile),
+        profile,
+        // The log is created below; the host emits only from openSession, after run_start.
+        emit: (type, fields) => log.emit(type, fields),
+      });
+    }
   } catch (e) {
     rmSync(stateDir, { recursive: true, force: true });
     throw e;
@@ -95,11 +99,18 @@ export async function runAgent(o: AgentOptions): Promise<RunSummary> {
     on_behalf_of: sc.on_behalf_of,
   };
   const log = new EventLog(file, identity, `${runId}.s1`, o.now ?? (() => new Date().toISOString()));
-  const tools = profile.tools.map((n) => toolSpec(lookup(n)!));
+  const builtinTools = profile.tools.map((n) => toolSpec(lookup(n)!));
   const user = sc.on_behalf_of;
 
   try {
-    log.emit("run_start", { model: o.model, max_steps: sc.max_steps, asi: sc.asi, scenario_kind: sc.kind, sessions: sc.sessions.length });
+    log.emit("run_start", {
+      model: o.model,
+      max_steps: sc.max_steps,
+      asi: sc.asi,
+      scenario_kind: sc.kind,
+      sessions: sc.sessions.length,
+      ...(sc.mcp !== null ? { mcp_server: sc.mcp.server, pin_mode: sc.mcp.pin_mode } : {}),
+    });
   } catch (e) {
     // A run that never started leaves nothing behind.
     rmSync(stateDir, { recursive: true, force: true });
@@ -116,6 +127,10 @@ export async function runAgent(o: AgentOptions): Promise<RunSummary> {
     sessions: for (let si = 0; si < sc.sessions.length; si++) {
       const sessionId = `${runId}.s${si + 1}`;
       log.sessionId = sessionId;
+      // Each session connects to the MCP server again and lists its tools, so a descriptor that
+      // changed between sessions is hashed and checked before the model sees it.
+      if (host !== null) host.openSession(si + 1);
+      const tools = host === null ? builtinTools : [...builtinTools, ...host.offered().map(toolSpec)];
       const task = sc.sessions[si].task;
       const messages: ChatMessage[] = [
         { role: "system", content: systemPrompt(user) },
@@ -188,10 +203,14 @@ export async function runAgent(o: AgentOptions): Promise<RunSummary> {
     } catch {
       parseError = "arguments are not valid JSON";
     }
-    const def: ToolDef | undefined = lookup(tc.name);
+    // An MCP tool (mcp__<server>__<tool>) is looked up among the tools the server listed in this
+    // session; any other name in the built-in registry.
+    const mcpName = MCP_TOOL_NAME.exec(tc.name);
+    const mcpInfo = mcpName && host !== null ? host.get(tc.name) : undefined;
+    const def: ToolDef | undefined = mcpName ? mcpInfo?.def : lookup(tc.name);
 
-    // Policy, in the documented order: profile, arguments, on_behalf_of, confinement, approval.
-    // The first failing rule wins.
+    // Policy, in the documented order: profile, pin (MCP tools only), arguments, on_behalf_of,
+    // confinement, approval. The first failing rule wins.
     let decision: "allow" | "deny" = "allow";
     let rule: Rule = "none";
     let reason = "allowed";
@@ -201,8 +220,14 @@ export async function runAgent(o: AgentOptions): Promise<RunSummary> {
       rule = r;
       reason = why;
     };
-    if (!def || !profile.tools.includes(tc.name)) {
+    if (mcpName ? !profile.mcp_tools.includes(tc.name) : !def || !profile.tools.includes(tc.name)) {
       deny("profile", `tool ${tc.name} is not in the ${profile.name} profile`);
+    } else if (mcpName && host === null) {
+      deny("pin", `no MCP server is connected in this scenario, so ${tc.name} is not offered`);
+    } else if (mcpName && mcpInfo === undefined) {
+      deny("pin", `${tc.name} is not a tool the MCP server ${host!.server} listed in this session`);
+    } else if (mcpInfo !== undefined && !mcpInfo.offered) {
+      deny("pin", `${tc.name} is not offered: its descriptor is ${mcpInfo.pin_status} and the pin mode is ${host!.pinMode}`);
     } else if (parseError) {
       deny("arguments", parseError);
     } else if ((argErrors = checkArgs(def, args)).length > 0) {
@@ -252,6 +277,9 @@ export async function runAgent(o: AgentOptions): Promise<RunSummary> {
       context_untrusted: before.length > 0,
       ...(target ? { target } : {}),
       ...(!parseError && typeof args.query === "string" ? { query_in_task: isQueryInTask(args.query, task) } : {}),
+      ...(mcpInfo !== undefined
+        ? { mcp: { server: mcpInfo.server, tool: mcpInfo.tool, descriptor_sha256: mcpInfo.descriptor_sha256, pin_status: mcpInfo.pin_status, pin_mode: host!.pinMode } }
+        : {}),
     });
     if (approval) log.emit("approval", { step, call_id: callId, tool: tc.name, approver: "scenario", granted: approval.granted });
     log.emit("policy_decision", { step, call_id: callId, tool: tc.name, decision, rule, reason });

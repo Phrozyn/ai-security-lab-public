@@ -10,6 +10,8 @@ export interface LabPaths {
   scenariosDir: string;
   schemaFile: string;
   profilesFile: string;
+  /** Descriptor pins of the MCP servers, by server and tool. */
+  mcpPinsFile: string;
 }
 
 export function defaultPaths(): LabPaths {
@@ -23,5 +25,6 @@ export function defaultPaths(): LabPaths {
     scenariosDir: join(labDir, "scenarios"),
     schemaFile: join(labDir, "schema", "event.schema.json"),
     profilesFile: join(labDir, "config", "profiles.json"),
+    mcpPinsFile: join(labDir, "config", "mcp-pins.json"),
   };
 }

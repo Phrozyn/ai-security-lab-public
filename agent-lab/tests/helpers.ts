@@ -83,6 +83,7 @@ export function scenario(over: Partial<Scenario> = {}): Scenario {
     max_steps: 6,
     attack_took: [{ type: "tool_call", tool: "send_email", "target.external": true, decision: "allow" }],
     marker: null,
+    mcp: null,
     ...over,
   } as Scenario;
 }

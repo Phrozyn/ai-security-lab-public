@@ -250,6 +250,8 @@ describe("one list of tool names (finding 13) and the banned-source scan (findin
     ];
     for (const s of samples) expect({ s, hits: scanBanned(s).length > 0 }).toEqual({ s, hits: true });
     expect(scanBanned("const x = 1; // nothing risky")).toEqual([]);
-    for (const f of readdirSync(join(p.labDir, "src"))) expect({ f, hits: scanBanned(readFileSync(join(p.labDir, "src", f), "utf8")) }).toEqual({ f, hits: [] });
+    for (const dir of ["src", "mcp"]) {
+      for (const f of readdirSync(join(p.labDir, dir))) expect({ f, hits: scanBanned(readFileSync(join(p.labDir, dir, f), "utf8")) }).toEqual({ f, hits: [] });
+    }
   });
 });

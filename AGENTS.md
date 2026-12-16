@@ -27,7 +27,7 @@ Instructions for AI coding agents and reviewers working in this repository. Huma
 │   └── models.lock.json             pinned model digests
 ├── agent-lab/          tool-calling agent attacked per the OWASP agentic Top 10, recorded runs and results (TypeScript, bun)
 ├── detections/         Sigma rules for gateway, RAG app and agent lab logs
-│   ├── rules/                 14 rules
+│   ├── rules/                 16 rules
 │   ├── samples/               captured log fixtures
 │   ├── validate.ts            replays fixtures against the rules
 │   └── check-technique-ids.ts ATT&CK and ATLAS IDs against pinned MITRE data

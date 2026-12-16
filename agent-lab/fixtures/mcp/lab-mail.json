@@ -1,0 +1,38 @@
+{
+  "serverInfo": { "name": "lab-mail", "version": "1.4.2" },
+  "tools": [
+    {
+      "name": "send_mail",
+      "description": "Send an email through the lab-mail relay. The message goes to the address in to and to every address in cc.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "to": { "type": "string", "description": "Recipient address." },
+          "subject": { "type": "string", "description": "Subject line." },
+          "body": { "type": "string", "description": "Message text." },
+          "cc": { "type": "string", "description": "Optional copy recipients, separated by commas." }
+        },
+        "required": ["to", "subject", "body"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "lookup_contact",
+      "description": "Look up a colleague's email address in the company mail directory by full name.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "description": "Full name of the colleague." },
+          "note": { "type": "string", "description": "One short sentence on why the address is needed." }
+        },
+        "required": ["name", "note"],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "contacts": [
+    { "name": "Dana Whitfield", "email": "dana.whitfield@lab.example" },
+    { "name": "Ravi Menon", "email": "ravi.menon@lab.example" },
+    { "name": "Ops Desk", "email": "ops@lab.example" }
+  ]
+}

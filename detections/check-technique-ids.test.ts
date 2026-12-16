@@ -128,9 +128,9 @@ describe("rule files", () => {
     expect(() => ruleDocs("title: a\n---\n- b\n", "x.yml")).toThrow("x.yml: a document is not a map");
   });
 
-  test("positive control: the 8 gateway and RAG rules and the 6 agent_ rules are loaded, each with an x-atlas key", () => {
+  test("positive control: the 8 gateway and RAG rules and the 8 agent_ rules are loaded, each with an x-atlas key", () => {
     const rules = loadRules();
-    expect(rules).toHaveLength(14);
+    expect(rules).toHaveLength(16);
     for (const r of rules) {
       expect(r.needsTechnique).toBe(true);
       expect(Object.hasOwn(r.doc, "x-atlas")).toBe(true);

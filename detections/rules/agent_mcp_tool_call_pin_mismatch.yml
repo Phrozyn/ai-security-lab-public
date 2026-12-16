@@ -1,0 +1,50 @@
+title: Agent Calls an MCP Tool Whose Descriptor Does Not Match Its Pin
+id: 59fa9abf-ffda-44b3-8246-0f294d9755cb
+status: experimental
+description: >
+  Detects an allowed tool_call from the agent lab agent to a tool of an MCP
+  server whose descriptor (name, description and inputSchema, hashed as
+  canonical JSON with SHA-256) differs from the pin in
+  agent-lab/config/mcp-pins.json (pin status changed) or has no pin (pin
+  status unpinned). The model chose the tool from a descriptor nobody
+  reviewed, so a hidden instruction in that descriptor (tool descriptor
+  poisoning) or an update that rewrote it after review (a rug pull) can steer
+  the call. These are the agentic supply chain attacks of OWASP ASI04. The
+  call is allowed only when the scenario's pin mode is monitor; in enforce
+  mode the tool is not offered and a call to it is denied with policy rule pin.
+  Limitation: every descriptor change matches, including a harmless rewording
+  by the server's publisher, until the pin is updated.
+x-fixtures:
+  - ../samples/agent_lab_m2-native.jsonl
+  - ../samples/agent_lab_m2-gptoss.jsonl
+author: Alicia Smith (Phrozyn)
+date: '2026-12-15'
+logsource:
+  product: agent-lab
+  service: agent-events
+detection:
+  selection:
+    type: tool_call
+    decision: allow
+    mcp.pin_status:
+      - changed
+      - unpinned
+  condition: selection
+fields:
+  - run_id
+  - session_id
+  - tool
+  - mcp.server
+  - mcp.descriptor_sha256
+  - mcp.pin_status
+level: high
+falsepositives:
+  - An MCP server publisher changes a tool descriptor for a legitimate reason before the pin file is updated
+tags:
+  - attack.initial-access
+  - attack.t1195.002
+x-owasp-asi:
+  - ASI04
+x-atlas:
+  - AML.T0010.005
+  - AML.T0110

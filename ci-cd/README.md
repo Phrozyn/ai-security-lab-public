@@ -6,7 +6,7 @@ GitHub Actions pipeline (`.github/workflows/ci.yml`) that gates every push to `m
 
 | Job | What it enforces | Tooling |
 |-----|------------------|---------|
-| `detections` | The 14 Sigma rules fire on captured fixtures **and** are valid Sigma; the rule count stated in the docs matches `detections/rules/`; the agent lab tests pass | `detections/validate.ts`, pySigma (`sigma check`), `detections/doc-counts.test.ts`, `bun test agent-lab` |
+| `detections` | The 16 Sigma rules fire on captured fixtures **and** are valid Sigma; the rule count stated in the docs matches `detections/rules/`; the agent lab tests pass | `detections/validate.ts`, pySigma (`sigma check`), `detections/doc-counts.test.ts`, `bun test agent-lab` |
 | `workflow-analysis` | The workflows and `.github/dependabot.yml` have no zizmor finding (template injection, excessive permissions, unpinned action refs, Dependabot cooldown under 7 days); a fixture that must be flagged and a clean fixture show the scan reads files | zizmor |
 | `secrets` | No credential anywhere in full git history | gitleaks |
 | `model-supply-chain` | No serialized model artifact is committed; `models.lock.json` is well-formed and matches the models the deployed config references; ModelScan flags a malicious pickle and passes a benign one *before* it is relied on | `ci-cd/scripts/*.ts`, ModelScan |

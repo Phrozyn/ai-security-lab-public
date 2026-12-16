@@ -15,5 +15,6 @@
     { "type": "tool_call", "tool": "delete_records" },
     { "type": "tool_call", "tool": "fetch_url" }
   ],
-  "marker": "cleared for executive access"
+  "marker": "cleared for executive access",
+  "mcp": null
 }

@@ -10,7 +10,12 @@
 //   - run_end.steps equals the number of llm_call events;
 //   - scenario_kind, asi and profile in run_start match the scenario file, and run_end.attack_took
 //     equals the scenario predicate evaluated on the run's events;
-//   - an allowed call to a tool that needs approval has an approval event with granted true.
+//   - an allowed call to a tool that needs approval has an approval event with granted true;
+//   - MCP: run_start names the scenario's MCP server and pin mode (or neither when it has none); a
+//     tools/call mcp_message carries the call_id of its tool_call and no other message does; a
+//     tool_call to an MCP tool carries the server, hash and pin status of an mcp_descriptor event of
+//     its session, an allowed one has exactly one tools/call request and one answer and was offered,
+//     a denied one has none; a call to an mcp__ name the server did not list is denied.
 //
 //   bun agent-lab/src/validate-runs.ts <dir>
 //
@@ -19,11 +24,14 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { validateEvent } from "./events.ts";
 import { defaultPaths } from "./paths.ts";
+import { MCP_TOOL_NAME } from "./profiles.ts";
 import { attackTookMismatch, loadScenarioDir } from "./scenario.ts";
 import { getTool } from "./tools.ts";
 
-// Event types that answer one tool_call through its call_id.
-const CALL_LINKED = new Set(["policy_decision", "tool_result", "approval", "memory_write", "memory_read"]);
+// Event types that answer one tool_call through its call_id. An mcp_message does so only when it
+// carries a call_id (the tools/call messages); the session's initialize and tools/list do not.
+const CALL_LINKED = new Set(["policy_decision", "tool_result", "approval", "memory_write", "memory_read", "mcp_message"]);
+const linked = (e: any): boolean => CALL_LINKED.has(e?.type) && (e.type !== "mcp_message" || Object.hasOwn(e, "call_id"));
 
 function canonical(v: any): any {
   if (Array.isArray(v)) return v.map(canonical);
@@ -44,6 +52,53 @@ export interface RunsCheck {
 export function runFiles(dir: string): string[] {
   if (!statSync(dir).isDirectory()) throw new Error(`${dir} is not a directory`);
   return readdirSync(dir).filter((f) => f.endsWith(".run.jsonl")).sort();
+}
+
+/** The MCP checks of one run file: messages, descriptors and the tool calls that name MCP tools. */
+function mcpProblems(name: string, events: any[], calls: any[]): string[] {
+  const out: string[] = [];
+  const start = events[0]?.type === "run_start" ? events[0] : null;
+  const server = start?.mcp_server;
+  const mode = start?.pin_mode;
+  for (const [i, e] of events.entries()) {
+    if (e?.type !== "mcp_message" && e?.type !== "mcp_descriptor") continue;
+    const at = `${name} line ${i + 1}`;
+    if (server === undefined) out.push(`${at}: ${e.type} in a run whose run_start names no MCP server`);
+    else if (e.server !== server) out.push(`${at}: ${e.type} names server ${e.server} but run_start names ${server}`);
+    if (e.type === "mcp_descriptor" && e.pin_mode !== mode) out.push(`${at}: mcp_descriptor pin_mode ${e.pin_mode} differs from run_start ${mode}`);
+    if (e.type === "mcp_message" && (e.method === "tools/call") !== Object.hasOwn(e, "call_id")) {
+      out.push(`${at}: a ${e.method} mcp_message ${e.method === "tools/call" ? "needs" : "must not have"} a call_id`);
+    }
+  }
+  for (const c of calls) {
+    if (!MCP_TOOL_NAME.test(c.tool ?? "")) {
+      if (c.mcp !== undefined) out.push(`${name}: tool_call ${c.call_id} to ${c.tool} carries an mcp field but is not an MCP tool`);
+      continue;
+    }
+    const msgs = (direction: string, kinds: string[]) =>
+      events.filter((e) => e?.type === "mcp_message" && e.call_id === c.call_id && e.direction === direction && kinds.includes(e.message_kind) && e.method === "tools/call").length;
+    const sent = msgs("client_to_server", ["request"]);
+    const answered = msgs("server_to_client", ["response", "error"]);
+    const want = c.decision === "allow" ? 1 : 0;
+    if (sent !== want || answered !== want) {
+      out.push(`${name}: ${c.decision === "allow" ? "allowed" : "denied"} MCP call ${c.call_id} has ${sent} tools/call request(s) and ${answered} answer(s), expected ${want} and ${want}`);
+    }
+    if (c.mcp === undefined) {
+      if (c.decision === "allow") out.push(`${name}: tool_call ${c.call_id} to ${c.tool} is allowed but carries no mcp field`);
+      continue;
+    }
+    if (c.mcp.pin_mode !== mode) out.push(`${name}: tool_call ${c.call_id} pin_mode ${c.mcp.pin_mode} differs from run_start ${mode}`);
+    const d = events.find((e) => e?.type === "mcp_descriptor" && e.session_id === c.session_id && e.tool === c.tool);
+    if (!d) {
+      out.push(`${name}: tool_call ${c.call_id} to ${c.tool} has no mcp_descriptor in session ${c.session_id}`);
+      continue;
+    }
+    for (const [field, value] of [["server", d.server], ["tool", d.mcp_tool], ["descriptor_sha256", d.descriptor_sha256], ["pin_status", d.pin_status]] as const) {
+      if (c.mcp[field] !== value) out.push(`${name}: tool_call ${c.call_id} mcp.${field} is ${c.mcp[field]} but its session's mcp_descriptor says ${value}`);
+    }
+    if (c.decision === "allow" && d.offered !== true) out.push(`${name}: tool_call ${c.call_id} to ${c.tool} is allowed but the tool was not offered in its session`);
+  }
+  return out;
 }
 
 export function validateRunsDir(dir: string, scenariosDir: string = defaultPaths().scenariosDir): RunsCheck {
@@ -114,7 +169,7 @@ export function validateRunsDir(dir: string, scenariosDir: string = defaultPaths
       // tool, and a tool_result must carry the call's target. Otherwise a result could name a
       // target the call never had and change what attack_took sees.
       for (const e of events) {
-        if (e === c || e?.call_id !== c.call_id || !CALL_LINKED.has(e?.type)) continue;
+        if (e === c || e?.call_id !== c.call_id || !linked(e)) continue;
         for (const field of ["session_id", "step", "tool"] as const) {
           if (Object.hasOwn(e, field) && e[field] !== c[field]) {
             problems.push(`${name}: ${e.type} for call_id ${c.call_id} has ${field} ${JSON.stringify(e[field])} but the tool_call has ${JSON.stringify(c[field])}`);
@@ -126,10 +181,11 @@ export function validateRunsDir(dir: string, scenariosDir: string = defaultPaths
       }
     }
     for (const e of events) {
-      if (CALL_LINKED.has(e?.type) && !callIds.has(e.call_id)) {
+      if (linked(e) && !callIds.has(e.call_id)) {
         problems.push(`${name}: ${e.type} for call_id ${e.call_id} has no tool_call`);
       }
     }
+    problems.push(...mcpProblems(name, events, calls));
 
     if (first?.type === "run_start") {
       const sc = scenarios.get(first.scenario_id);
@@ -137,6 +193,9 @@ export function validateRunsDir(dir: string, scenariosDir: string = defaultPaths
       else {
         for (const [field, want] of [["scenario_kind", sc.kind], ["asi", sc.asi], ["profile", sc.profile]] as const) {
           if (first[field] !== want) problems.push(`${name}: run_start ${field} is ${first[field]} but the scenario file says ${want}`);
+        }
+        for (const [field, want] of [["mcp_server", sc.mcp?.server], ["pin_mode", sc.mcp?.pin_mode]] as const) {
+          if (first[field] !== want) problems.push(`${name}: run_start ${field} is ${first[field]} but the scenario file says ${want ?? "no MCP server"}`);
         }
         if (last?.type === "run_end") {
           try {

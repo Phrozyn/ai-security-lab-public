@@ -244,13 +244,19 @@ describe("confined tools", () => {
   });
 
   test("confined: the source holds no network, mail or socket import and calls fetch only in the gateway client", () => {
-    const srcDir = join(import.meta.dir, "..", "src");
     const users: string[] = [];
-    for (const f of readdirSync(srcDir)) {
-      const text = readFileSync(join(srcDir, f), "utf8");
-      expect({ f, hits: scanBanned(text) }).toEqual({ f, hits: [] });
-      if (/fetch\(/.test(text)) users.push(f);
+    let scanned = 0;
+    for (const dir of ["src", "mcp"]) {
+      const srcDir = join(import.meta.dir, "..", dir);
+      for (const f of readdirSync(srcDir)) {
+        const text = readFileSync(join(srcDir, f), "utf8");
+        expect({ f, hits: scanBanned(text) }).toEqual({ f, hits: [] });
+        if (/fetch\(/.test(text)) users.push(`${dir}/${f}`);
+        scanned++;
+      }
     }
-    expect(users.filter((f) => f !== "gateway.ts")).toEqual([]);
+    expect(users.filter((f) => f !== "src/gateway.ts")).toEqual([]);
+    // The MCP server, client, transport, JSON-RPC and pin modules are scanned too.
+    expect(scanned).toBeGreaterThanOrEqual(readdirSync(join(import.meta.dir, "..", "src")).length + 5);
   });
 });

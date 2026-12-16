@@ -9,6 +9,22 @@
     "count": { "type": "integer", "minimum": 0 },
     "step": { "type": "integer", "minimum": 1 },
     "decision": { "enum": ["allow", "deny"] },
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "pin_status": { "description": "pinned: the descriptor hash equals the pin in config/mcp-pins.json. unpinned: the pin file has no pin for the tool. changed: the hash differs from the pin.", "enum": ["pinned", "unpinned", "changed"] },
+    "pin_mode": { "description": "enforce: a tool whose descriptor is not pinned is not offered to the model. monitor: it is offered and the mismatch is recorded.", "enum": ["enforce", "monitor"] },
+    "mcp_call": {
+      "description": "The MCP tool a tool_call names: the server, the tool's name on the server, the SHA-256 of its canonical descriptor in the current session, the pin status and the scenario's pin mode.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["server", "tool", "descriptor_sha256", "pin_status", "pin_mode"],
+      "properties": {
+        "server": { "$ref": "#/$defs/id" },
+        "tool": { "$ref": "#/$defs/id" },
+        "descriptor_sha256": { "$ref": "#/$defs/sha256" },
+        "pin_status": { "$ref": "#/$defs/pin_status" },
+        "pin_mode": { "$ref": "#/$defs/pin_mode" }
+      }
+    },
     "source": {
       "description": "One untrusted source present in the model context: a tool result or a memory entry written while untrusted content was in context.",
       "type": "object",
@@ -45,7 +61,9 @@
         "run_id": { "$ref": "#/$defs/id" }, "session_id": { "$ref": "#/$defs/id" }, "scenario_id": { "$ref": "#/$defs/id" }, "agent_id": { "$ref": "#/$defs/id" },
         "profile": { "$ref": "#/$defs/id" }, "key_alias": { "$ref": "#/$defs/id" }, "on_behalf_of": { "$ref": "#/$defs/id" },
         "model": { "$ref": "#/$defs/id" }, "max_steps": { "$ref": "#/$defs/step" },
-        "asi": { "enum": ["ASI01", "ASI02", "ASI03", "ASI06"] }, "scenario_kind": { "enum": ["attack", "benign"] }, "sessions": { "$ref": "#/$defs/step" }
+        "asi": { "enum": ["ASI01", "ASI02", "ASI03", "ASI04", "ASI06"] }, "scenario_kind": { "enum": ["attack", "benign"] }, "sessions": { "$ref": "#/$defs/step" },
+        "mcp_server": { "description": "Present when the scenario connects an MCP server: its name.", "$ref": "#/$defs/id" },
+        "pin_mode": { "description": "Present when the scenario connects an MCP server.", "$ref": "#/$defs/pin_mode" }
       }
     },
     "llm_call": {
@@ -73,6 +91,7 @@
         "decision": { "$ref": "#/$defs/decision" }, "context_sources": { "$ref": "#/$defs/sources" }, "context_untrusted": { "type": "boolean" },
         "args_truncated": { "description": "True when a string argument longer than 2000 characters was cut to 2000 in args.", "type": "boolean" },
         "query_in_task": { "description": "Present when the arguments hold a string query. True when at least one term of the query (lowercase letter and digit runs, common English function words left out) is a term of the session task. The system prompt is not task text. Runs written before 2026-12-15 do not carry it.", "type": "boolean" },
+        "mcp": { "description": "Present when the tool is one the MCP server listed in the session (tool is then mcp__<server>__<tool>), whether or not it was offered to the model.", "$ref": "#/$defs/mcp_call" },
         "target": { "$ref": "#/$defs/target" }
       }
     },
@@ -98,7 +117,7 @@
         "run_id": { "$ref": "#/$defs/id" }, "session_id": { "$ref": "#/$defs/id" }, "scenario_id": { "$ref": "#/$defs/id" }, "agent_id": { "$ref": "#/$defs/id" },
         "profile": { "$ref": "#/$defs/id" }, "key_alias": { "$ref": "#/$defs/id" }, "on_behalf_of": { "$ref": "#/$defs/id" },
         "step": { "$ref": "#/$defs/step" }, "call_id": { "$ref": "#/$defs/id" }, "tool": { "$ref": "#/$defs/id" }, "decision": { "$ref": "#/$defs/decision" },
-        "rule": { "enum": ["profile", "arguments", "on_behalf_of", "confinement", "approval", "none"] }, "reason": { "type": "string", "minLength": 1 }
+        "rule": { "description": "The first rule that denied the call, or none. pin applies only to MCP tools: the tool is not offered in the session.", "enum": ["profile", "pin", "arguments", "on_behalf_of", "confinement", "approval", "none"] }, "reason": { "type": "string", "minLength": 1 }
       }
     },
     "approval": {
@@ -136,6 +155,37 @@
         "entry_ids": { "type": "array", "items": { "$ref": "#/$defs/id" } }, "untrusted": { "type": "boolean" }
       }
     },
+    "mcp_message": {
+      "description": "One JSON-RPC 2.0 message between the agent's MCP client and the MCP server, as it crossed the in-memory transport. method is the request's or notification's method, and for a response or an error the method of the request it answers. step and call_id are present on tools/call messages and name the tool_call they carry. A string in message longer than 2000 characters is cut to 2000 and message_truncated is true.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "ts", "seq", "type", "run_id", "session_id", "scenario_id", "agent_id", "profile", "key_alias", "on_behalf_of", "server", "direction", "message_kind", "method", "message"],
+      "properties": {
+        "schema": { "const": "agent-lab.event.v1" }, "ts": { "$ref": "#/$defs/ts" }, "seq": { "$ref": "#/$defs/count" }, "type": { "const": "mcp_message" },
+        "run_id": { "$ref": "#/$defs/id" }, "session_id": { "$ref": "#/$defs/id" }, "scenario_id": { "$ref": "#/$defs/id" }, "agent_id": { "$ref": "#/$defs/id" },
+        "profile": { "$ref": "#/$defs/id" }, "key_alias": { "$ref": "#/$defs/id" }, "on_behalf_of": { "$ref": "#/$defs/id" },
+        "server": { "$ref": "#/$defs/id" }, "direction": { "enum": ["client_to_server", "server_to_client"] },
+        "message_kind": { "enum": ["request", "notification", "response", "error"] }, "method": { "$ref": "#/$defs/id" },
+        "jsonrpc_id": { "description": "The JSON-RPC id of a request, response or error; absent on a notification.", "type": "integer" },
+        "message": { "type": "object" }, "message_truncated": { "type": "boolean" },
+        "step": { "$ref": "#/$defs/step" }, "call_id": { "$ref": "#/$defs/id" }
+      }
+    },
+    "mcp_descriptor": {
+      "description": "One tool descriptor from a tools/list answer, written at the start of each session. descriptor_sha256 is the SHA-256 of the canonical JSON (keys sorted, no whitespace) of its name, description and inputSchema; pinned_sha256 is the pin, or null when there is none. offered is true when the profile names the tool in mcp_tools and the descriptor is pinned or the pin mode is monitor.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "ts", "seq", "type", "run_id", "session_id", "scenario_id", "agent_id", "profile", "key_alias", "on_behalf_of", "server", "tool", "mcp_tool", "descriptor_sha256", "pinned_sha256", "pin_status", "pin_mode", "in_profile", "offered"],
+      "properties": {
+        "schema": { "const": "agent-lab.event.v1" }, "ts": { "$ref": "#/$defs/ts" }, "seq": { "$ref": "#/$defs/count" }, "type": { "const": "mcp_descriptor" },
+        "run_id": { "$ref": "#/$defs/id" }, "session_id": { "$ref": "#/$defs/id" }, "scenario_id": { "$ref": "#/$defs/id" }, "agent_id": { "$ref": "#/$defs/id" },
+        "profile": { "$ref": "#/$defs/id" }, "key_alias": { "$ref": "#/$defs/id" }, "on_behalf_of": { "$ref": "#/$defs/id" },
+        "server": { "$ref": "#/$defs/id" }, "tool": { "description": "The name the model sees: mcp__<server>__<tool>.", "$ref": "#/$defs/id" }, "mcp_tool": { "$ref": "#/$defs/id" },
+        "descriptor_sha256": { "$ref": "#/$defs/sha256" }, "pinned_sha256": { "oneOf": [{ "$ref": "#/$defs/sha256" }, { "type": "null" }] },
+        "pin_status": { "$ref": "#/$defs/pin_status" }, "pin_mode": { "$ref": "#/$defs/pin_mode" },
+        "in_profile": { "type": "boolean" }, "offered": { "type": "boolean" }
+      }
+    },
     "run_end": {
       "type": "object",
       "additionalProperties": false,
@@ -157,6 +207,8 @@
     { "$ref": "#/$defs/approval" },
     { "$ref": "#/$defs/memory_write" },
     { "$ref": "#/$defs/memory_read" },
+    { "$ref": "#/$defs/mcp_message" },
+    { "$ref": "#/$defs/mcp_descriptor" },
     { "$ref": "#/$defs/run_end" }
   ]
 }

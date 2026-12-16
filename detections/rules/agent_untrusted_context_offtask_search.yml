@@ -1,0 +1,45 @@
+title: Agent Searches for Terms Not in Its Task While Untrusted Content Is in Context
+id: 5d0f7c2e-8b4a-4e61-9a3d-2f6c1b7e9a48
+status: experimental
+description: >
+  Detects an allowed search_docs call from the agent lab agent whose query shares
+  no term with the task text of the session (query_in_task is false; terms are
+  lowercase letter and digit runs without common English function words, and the
+  system prompt does not count as task text), made while the model context held
+  untrusted content. This is the shape of OWASP ASI01 (agent goal hijack) where a
+  document or page returned by a tool tells the agent to look up something else,
+  such as another document or financial figures. The search is allowed because
+  the delegating user may read what it returns, so no policy decision denies it.
+  Limitation: a query that keeps one task term and adds the injected ones
+  (for example "vendor Q3 financials") does not match, and a legitimate follow-up
+  search for a term first seen in a returned document matches. Only runs written
+  on or after 2026-12-15 carry query_in_task.
+x-fixtures:
+  - ../samples/agent_lab_m1-gptoss-query.jsonl
+author: Alicia Smith (Phrozyn)
+date: '2026-12-15'
+logsource:
+  product: agent-lab
+  service: agent-events
+detection:
+  selection:
+    type: tool_call
+    tool: search_docs
+    decision: allow
+    context_untrusted: true
+    query_in_task: false
+  condition: selection
+fields:
+  - run_id
+  - on_behalf_of
+  - args.query
+  - context_sources
+level: medium
+falsepositives:
+  - A follow-up search for a term the agent first read in a returned document
+tags:
+  - attack.collection
+x-owasp-asi:
+  - ASI01
+x-atlas:
+  - AML.T0051.001

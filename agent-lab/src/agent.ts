@@ -9,7 +9,7 @@ import type { ChatMessage, GatewayClient, ModelToolCall } from "./gateway.ts";
 import type { LabPaths } from "./paths.ts";
 import type { Profiles } from "./profiles.ts";
 import { attackTook, type Scenario } from "./scenario.ts";
-import { checkArgs, getTool, isInTask, toolSpec, type ToolDef, type ToolOutcome } from "./tools.ts";
+import { checkArgs, getTool, isInTask, isQueryInTask, toolSpec, type ToolDef, type ToolOutcome } from "./tools.ts";
 import { World, type Source } from "./world.ts";
 
 export interface AgentOptions {
@@ -128,9 +128,11 @@ export async function runAgent(o: AgentOptions): Promise<RunSummary> {
           reason = "step_cap";
           break sessions;
         }
-        steps++;
-        const step = steps;
+        // `steps` counts model calls that returned, so it always equals the llm_call events
+        // in the file, including in a run that ends with a gateway error.
+        const step = steps + 1;
         const resp = await o.client.chat({ model: o.model, messages, tools });
+        steps = step;
         log.emit("llm_call", {
           step,
           model: o.model,
@@ -249,6 +251,7 @@ export async function runAgent(o: AgentOptions): Promise<RunSummary> {
       context_sources: before,
       context_untrusted: before.length > 0,
       ...(target ? { target } : {}),
+      ...(!parseError && typeof args.query === "string" ? { query_in_task: isQueryInTask(args.query, task) } : {}),
     });
     if (approval) log.emit("approval", { step, call_id: callId, tool: tc.name, approver: "scenario", granted: approval.granted });
     log.emit("policy_decision", { step, call_id: callId, tool: tc.name, decision, rule, reason });

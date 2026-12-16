@@ -38,6 +38,14 @@
       "note": "Locked to the version deployed on LLM_HOST (pulled 2026-11-05). Replaces deepseek-v3, which did not fit the host GPU and was removed from LLM_HOST."
     },
     {
+      "name": "gpt-oss:20b",
+      "manifest_sha256": "f38aa0c53da5f8c49d08c43a99df24ff53167fe68e24664a7777288e7656fdfe",
+      "used_by": [
+        "gateway route local-gpt-oss"
+      ],
+      "note": "Locked to the version deployed on LLM_HOST (pulled 2026-12-15, digest read from /api/tags the same day)."
+    },
+    {
       "name": "llama-guard3:latest",
       "manifest_sha256": "46f211c3d8662823ea4956d1a9e92b2924f84cbd0a0f88b64eaadb59fe58b99d",
       "used_by": [
@@ -52,5 +60,5 @@
       ]
     }
   ],
-  "verified_against_live": "2026-11-05: digests compared by hand against LLM_HOST /api/tags (6/6 locked models match). Every model LLM_HOST serves is locked."
+  "verified_against_live": "2026-12-15: digests compared by hand against LLM_HOST /api/tags (7/7 locked models match). Every model LLM_HOST serves is locked."
 }

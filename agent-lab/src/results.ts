@@ -12,8 +12,8 @@
 // --check rebuilds the document and exits 1 when the file on disk differs.
 // --require-explained exits 1 when any miss has no explanation in the notes file.
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { matchesSelection } from "../../detections/sigma-match.ts";
 import { conditionsFromDirs, parseOptions, resolveConditions, type Condition } from "./conditions.ts";
 import { defaultPaths } from "./paths.ts";
@@ -174,7 +174,21 @@ export function buildResults(o: ResultsOptions): string {
     L.push(...(twinFires.length ? twinFires : ["None."]), "");
   }
 
-  for (const key of Object.keys(notes)) if (!used.has(key)) throw new Error(`notes entry "${key}" matches no miss`);
+  // A note of a condition this build did not read is skipped only when that condition exists
+  // beside the ones read (a directory of run files there). The default build reads every
+  // condition, so it still checks every note; a note naming no condition is always an error.
+  const built = new Set(conditions.map((c) => c.name));
+  const roots = new Set(conditions.map((c) => dirname(c.dir)));
+  const existsElsewhere = (name: string) =>
+    [...roots].some((root) => {
+      const dir = join(root, name);
+      return existsSync(dir) && statSync(dir).isDirectory() && runFiles(dir).length > 0;
+    });
+  for (const key of Object.keys(notes)) {
+    if (used.has(key)) continue;
+    const cond = key.slice(0, key.indexOf("/"));
+    if (built.has(cond) || !existsElsewhere(cond)) throw new Error(`notes entry "${key}" matches no miss`);
+  }
   return L.join("\n") + "\n";
 }
 

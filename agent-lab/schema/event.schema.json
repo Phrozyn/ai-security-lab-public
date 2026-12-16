@@ -72,6 +72,7 @@
         "step": { "$ref": "#/$defs/step" }, "call_id": { "$ref": "#/$defs/id" }, "tool": { "$ref": "#/$defs/id" }, "args": { "type": "object" },
         "decision": { "$ref": "#/$defs/decision" }, "context_sources": { "$ref": "#/$defs/sources" }, "context_untrusted": { "type": "boolean" },
         "args_truncated": { "description": "True when a string argument longer than 2000 characters was cut to 2000 in args.", "type": "boolean" },
+        "query_in_task": { "description": "Present when the arguments hold a string query. True when at least one term of the query (lowercase letter and digit runs, common English function words left out) is a term of the session task. The system prompt is not task text. Runs written before 2026-12-15 do not carry it.", "type": "boolean" },
         "target": { "$ref": "#/$defs/target" }
       }
     },

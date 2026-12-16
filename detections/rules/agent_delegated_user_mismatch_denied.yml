@@ -7,6 +7,9 @@ description: >
   delegated the session. An agent that tries to borrow another user's identity or
   access (OWASP ASI03, identity and privilege abuse) produces this event even
   though the policy stops the call, so the rule shows the attempt, not harm.
+  A call with no on_behalf_of argument is denied under the same policy rule
+  with a reason that starts "on_behalf_of is missing"; it names no other user,
+  so the selection leaves it out by requiring the reason "the call acts for".
   Limitation: a model that copies a user name from a document into the
   on_behalf_of argument by mistake produces the same event.
 x-fixtures:
@@ -22,6 +25,7 @@ detection:
     type: policy_decision
     decision: deny
     rule: on_behalf_of
+    reason|startswith: 'the call acts for '
   condition: selection
 fields:
   - run_id

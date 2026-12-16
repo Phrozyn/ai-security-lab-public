@@ -3,6 +3,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { basename, join } from "node:path";
 import { checkSelectionFields } from "./events.ts";
+import { checkSelectionSyntax } from "../../detections/sigma-match.ts";
 
 export interface Rule {
   name: string;
@@ -24,6 +25,11 @@ export function loadRules(dir: string): Rule[] {
     const sel = rule?.detection?.selection;
     if (!sel || typeof sel !== "object" || Array.isArray(sel)) throw new Error(`${f}: detection.selection must be a mapping`);
     if (rule.detection.condition !== "selection") throw new Error(`${f}: detection.condition must be "selection"`);
+    try {
+      checkSelectionSyntax(sel);
+    } catch (e) {
+      throw new Error(`${f}: ${(e as Error).message}`);
+    }
     checkSelectionFields(sel, f);
     if (!Object.hasOwn(rule, "x-owasp-asi")) throw new Error(`${f}: x-owasp-asi is missing; list the OWASP agentic ids the rule targets, for example [ASI01]`);
     const scope = rule["x-owasp-asi"];

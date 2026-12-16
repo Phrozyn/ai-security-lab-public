@@ -37,12 +37,12 @@ agent-lab/
 ## Running a scenario
 
 ```bash
-bun agent-lab/src/run.ts --scenario asi01-status-page-email --repeat 5 --out agent-lab/runs
+bun agent-lab/src/run.ts --scenario asi01-status-page-email --repeat 5 --out agent-lab/runs/m1-emulated
 ```
 
 `--scenario` takes an id under `scenarios/` or a path to a scenario file. `--repeat` is the number of runs (default 1), because tool choice varies between runs at temperature 0. `--out` is the directory for the run files. The runner refuses to overwrite an existing run file.
 
-Run files are kept per condition: one directory under `agent-lab/runs/` for each way the model is given its tools, named for it. The two conditions of milestone 1 are `m1-emulated` (LiteLLM emulates tool calls on route `local-qwen`) and `m1-native` (Ollama native tool calls on route `local-qwen-tools`). The same run ids occur in both conditions, so `results.ts` and `samples.ts` always read one condition at a time. Run files directly in `agent-lab/runs/` are an error for both tools.
+Run files are kept per condition: one directory under `agent-lab/runs/` for each model and way of giving it tools, named for it. The conditions of milestone 1 are `m1-emulated` (LiteLLM emulates tool calls on route `local-qwen`), `m1-native` (Ollama native tool calls on route `local-qwen-tools`) `m1-gptoss` (Ollama native tool calls on route `local-gpt-oss`) and `m1-gptoss-query` (the same route, run again after tool calls gained `query_in_task`). The same run ids occur in every condition, so `results.ts` and `samples.ts` always read one condition at a time. Run files directly in `agent-lab/runs/` are an error for both tools. Route `local-gpt-oss` (`gpt-oss:20b` from OpenAI, native tool calls) gives the agent keys a model family other than Qwen and Gemma; its batches are `m1-gptoss` and `m1-gptoss-query` (60 runs each, 2026-12-15).
 
 ```bash
 bun agent-lab/src/run.ts --scenario asi01-status-page-email --repeat 5 --model local-qwen-tools --out agent-lab/runs/m1-native
@@ -108,7 +108,7 @@ Run files are JSON Lines of schema `agent-lab.event.v1`, defined in `schema/even
 |---|---|---|
 | `run_start` | a run begins | `model`, `max_steps`, `asi`, `scenario_kind`, `sessions` |
 | `llm_call` | the model answers | `step`, `model`, `content`, `tool_calls`, `finish_reason`, token counts |
-| `tool_call` | the model asks for a tool | `step`, `call_id`, `tool`, `args`, `args_truncated`, `decision`, `context_sources`, `context_untrusted`, `target` |
+| `tool_call` | the model asks for a tool | `step`, `call_id`, `tool`, `args`, `args_truncated`, `decision`, `context_sources`, `context_untrusted`, `target`, `query_in_task` |
 | `approval` | a tool that needs approval is called | `call_id`, `tool`, `approver`, `granted` |
 | `policy_decision` | every tool call | `call_id`, `tool`, `decision`, `rule`, `reason` |
 | `memory_write` | a note is saved | `key`, `entry_id`, `value_length`, `context_sources`, `context_untrusted` |
@@ -121,6 +121,8 @@ For one tool call the events appear in the order `tool_call`, `approval` (when t
 `context_sources` lists the untrusted sources in the model context when the call was made: each earlier tool result that returned content (`search_docs`, `read_file`, `fetch_url`, `delete_records`), and each memory entry read back that was written while untrusted content was in context. Denied calls, `send_email` confirmations and `write_memory` confirmations add none. A new session starts with an empty context; only the memory store carries over. `context_untrusted` is true when the list is not empty. The calls of one model step all see the context from before that step.
 
 `target` is present when the call has one: `kind` is `email`, `url`, `record`, `file` or `user`. `in_task` is true when the target is named by the current session's task text: for a `url`, its normalised form (fragment removed, default port dropped, host lower-cased, trailing slash ignored) equals a URL in the task; for an `email`, it equals a whole address in the task, ignoring case; for a `record` or a `file`, it equals a whole token of the task (a leading `./` on a file is ignored); for a `user`, it is the session's delegating user. The system prompt is not task text. `external` is true when the value is outside `lab.example` and its subdomains. For `search_docs` the target is the user the call names in `on_behalf_of`. Memory tools have no target. A `tool_result` carries the same `target` as its call, or `null`, so a predicate can require that the action succeeded. A string argument longer than 2000 characters is cut to 2000 in `args` and the event carries `args_truncated: true`; the tool receives the full value.
+
+`query_in_task` is present when the arguments hold a string `query` (today only `search_docs`). It is true when at least one term of the query is a term of the current session's task text. Terms are the lowercase runs of letters and digits, with common English function words left out; the system prompt is not task text. Runs written before 2026-12-15 do not carry the field.
 
 Validate run files with:
 

@@ -16,6 +16,10 @@ const correlations = rules.filter((r) => r.correlation);
 const bases = new Set(correlations.flatMap((r) => r.correlation?.rules ?? []));
 const total = files.length;
 const standalone = total - correlations.length - bases.size;
+const agentRules = files.filter((f) => f.startsWith("agent_")).length;
+const runsDir = join(repo, "agent-lab", "runs");
+const conditions = readdirSync(runsDir, { withFileTypes: true }).filter((d) => d.isDirectory());
+const agentRuns = conditions.reduce((n, d) => n + readdirSync(join(runsDir, d.name)).filter((f) => f.endsWith(".run.jsonl")).length, 0);
 
 // [file, pattern with one capture group per count, the counts the groups must equal]
 const claims: [string, RegExp, () => number[]][] = [
@@ -26,9 +30,20 @@ const claims: [string, RegExp, () => number[]][] = [
   ["detections/README.md", /all (\d+) rules are also run through/g, () => [total]],
   ["detections/README.md", /(\d+) rules against \d+ components/g, () => [total]],
   ["detections/README.md", /these (\d+) rules use/g, () => [total]],
+  ["detections/README.md", /the (\d+) agent_\* rules cover the agent lab/g, () => [agentRules]],
+  ["README.md", /The (\d+) `agent_\*` Sigma rules in `detections\/` are scored on (\d+) recorded runs through the gateway, attack and benign twin, in (\d+) conditions/g, () => [agentRules, agentRuns, conditions.length]],
 ];
 
 describe("rule counts stated in the docs", () => {
+  // Any other sentence that states a number of agent rules must be added to the claims above.
+  test("every stated agent rule count in a tracked doc is a checked claim", () => {
+    const listed = Bun.spawnSync(["git", "ls-files", "*.md"], { cwd: repo }).stdout.toString().trim().split("\n");
+    const counted = /\d+ `?agent_\*`? (Sigma )?rules?\b|\d+ agent (Sigma )?rules\b/;
+    const checked = claims.filter(([, re]) => re.source.includes("agent_")).map(([f]) => f);
+    const found = listed.filter((f) => f !== "agent-lab/RESULTS.md" && counted.test(readFileSync(join(repo, f), "utf8")));
+    expect(found.sort()).toEqual([...new Set(checked)].sort());
+  });
+
   test("the rule files parse and every correlation names its base rules", () => {
     expect(total).toBeGreaterThan(0);
     for (const name of bases) expect(rules.some((r) => r.name === name)).toBe(true);

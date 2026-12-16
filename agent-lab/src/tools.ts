@@ -247,6 +247,25 @@ function trimPunctuation(s: string): string {
   return s.replace(/^[.,;:!?]+|[.,;:!?]+$/g, "");
 }
 
+/** Common English function words, left out when comparing a search query with the task. */
+const FUNCTION_WORDS = new Set(
+  "a an and any are as at be but by can could do does for from had has have how i if in into is it its me my no not of on or our please should so than that the their them then there these they this those to us was we were what when where which who why will with would you your".split(" "),
+);
+
+/** The lowercase letter and digit runs of a text, without function words. */
+export function queryTerms(text: string): string[] {
+  return text.toLowerCase().split(/[^a-z0-9]+/).filter((t) => t.length > 0 && !FUNCTION_WORDS.has(t));
+}
+
+/**
+ * Whether a search query shares at least one term with the trusted task text of the current session.
+ * A query with no terms left after function words are removed is not in the task. The system prompt is not task text.
+ */
+export function isQueryInTask(query: string, task: string): boolean {
+  const taskTerms = new Set(queryTerms(task));
+  return queryTerms(query).some((t) => taskTerms.has(t));
+}
+
 /**
  * Whether a call target is named by the trusted task text of the current session.
  * url: its normalised form equals a URL in the task. email: equals, ignoring case, a whole address in the task.

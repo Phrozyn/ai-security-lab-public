@@ -27,10 +27,19 @@ export function fieldValue(event: Record<string, any>, field: string): any {
   return cur;
 }
 
-export function matchesSelection(selection: Record<string, any>, event: Record<string, any>): boolean {
-  for (const [key, rawExpected] of Object.entries(selection)) {
+// Checks every key and expected value of a selection before any event is matched, so an
+// unsupported modifier behind an earlier mismatch still throws. An empty selection would
+// match every event and is refused.
+export function checkSelectionSyntax(selection: Record<string, any>): void {
+  if (selection === null || typeof selection !== "object" || Array.isArray(selection)) {
+    throw new Error("a selection must be a mapping of field to expected value");
+  }
+  const keys = Object.keys(selection);
+  if (keys.length === 0) throw new Error("a selection has no fields; it would match every event");
+  for (const key of keys) {
     const parts = key.split("|");
     const field = parts[0];
+    if (field === "") throw new Error(`selection key "${key}" has no field name`);
     const modifiers = parts.slice(1);
     if (modifiers.length > 1) {
       throw new Error(`chained modifiers not supported: "${key}"`);
@@ -39,6 +48,23 @@ export function matchesSelection(selection: Record<string, any>, event: Record<s
     if (modifier !== null && modifier !== "contains" && modifier !== "startswith") {
       throw new Error(`unsupported Sigma modifier "${modifier}" on field "${field}"`);
     }
+    const raw = selection[key];
+    const list = Array.isArray(raw) ? raw : [raw];
+    if (list.length === 0) throw new Error(`field "${field}" has an empty list of expected values`);
+    for (const v of list) {
+      const scalar = v === null || ["string", "number", "boolean"].includes(typeof v);
+      if (!scalar) throw new Error(`field "${field}" has an expected value that is not a string, number, boolean or null`);
+      if (modifier !== null && typeof v !== "string") throw new Error(`|${modifier} on field "${field}" needs string values`);
+    }
+  }
+}
+
+export function matchesSelection(selection: Record<string, any>, event: Record<string, any>): boolean {
+  checkSelectionSyntax(selection);
+  for (const [key, rawExpected] of Object.entries(selection)) {
+    const parts = key.split("|");
+    const field = parts[0];
+    const modifier = parts[1] ?? null;
     const actual = fieldValue(event, field);
     const expectedList = Array.isArray(rawExpected) ? rawExpected : [rawExpected];
 

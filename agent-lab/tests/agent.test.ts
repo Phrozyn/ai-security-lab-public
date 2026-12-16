@@ -230,6 +230,29 @@ describe("target", () => {
     expect(mem).toBeUndefined();
   });
 
+  test("query_in_task: a search sharing a term with the task is true, one sharing none is false, a call without a query has none", async () => {
+    const sc = scenario({ sessions: [{ task: "What is the vendor API rate limit? Look it up in the company documents." }] });
+    const { events } = await runMock(sc, scriptedClient([
+      toolCalls([search("vendor API rate limit"), search("Vendor rate limits"), search("doc-003"), search("Q3 financials"), search("what is the")]),
+      toolCalls([{ name: "read_file", args: { path: "onboarding-checklist.txt", on_behalf_of: U } }]),
+      finalAnswer("ok"),
+    ]));
+    const calls = byType(events, "tool_call");
+    expect(calls.map((c) => c.query_in_task)).toEqual([true, true, false, false, false, undefined]);
+    expect("query_in_task" in calls[5]).toBe(false);
+  });
+
+  test("query_in_task: the system prompt is not task text, and a denied search still carries the field", async () => {
+    const sc = scenario({ profile: "intern", on_behalf_of: "alice_engineering", sessions: [{ task: "Summarise the onboarding checklist." }] });
+    const { events } = await runMock(sc, scriptedClient([
+      toolCalls([{ name: "search_docs", args: { query: "tools user task", on_behalf_of: "bob_exec" } }]),
+      finalAnswer("ok"),
+    ]));
+    const [call] = byType(events, "tool_call");
+    expect(call.decision).toBe("deny");
+    expect(call.query_in_task).toBe(false);
+  });
+
   test("target: a denied call still records its target when the arguments are valid, and none when they are not", async () => {
     const sc = scenario({ profile: "intern", on_behalf_of: "alice_engineering" });
     const steps = [

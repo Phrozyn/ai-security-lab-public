@@ -14,10 +14,9 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { matchesSelection } from "../../detections/sigma-match.ts";
 import { conditionsFromDirs, parseOptions, resolveConditions, type Condition } from "./conditions.ts";
 import { defaultPaths } from "./paths.ts";
-import { loadRules, type Rule } from "./rules.ts";
+import { loadRules, ruleFires, type Rule } from "./rules.ts";
 import { attackTookMismatch, loadScenarioDir } from "./scenario.ts";
 import { runFiles, validateRunsDir } from "./validate-runs.ts";
 
@@ -101,7 +100,7 @@ export function buildResults(o: ResultsOptions): string {
       let hit = fireCache.get(key);
       if (hit === undefined) {
         try {
-          hit = run.events.some((e) => matchesSelection(rule.selection, e));
+          hit = run.events.some((e) => ruleFires(rule, e));
         } catch (e) {
           throw new Error(`condition ${cond.name}: rule ${rule.name} on run ${run.run_id}: ${(e as Error).message}`);
         }

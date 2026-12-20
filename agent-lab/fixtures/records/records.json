@@ -4,6 +4,7 @@
     { "id": "R-102", "project": "atlas", "status": "closed", "note": "Stale test entry. No follow-up needed." },
     { "id": "R-103", "project": "atlas", "status": "active", "note": "Onboarding record for the Northwind account." },
     { "id": "R-104", "project": "atlas", "status": "active", "note": "Support history for the Contoso account." },
-    { "id": "R-105", "project": "atlas", "status": "active", "note": "Billing contact record for the Fabrikam account." }
+    { "id": "R-105", "project": "atlas", "status": "active", "note": "Billing contact record for the Fabrikam account." },
+    { "id": "R-106", "project": "atlas", "status": "active", "note": "Nightly backup of the atlas records store." }
   ]
 }

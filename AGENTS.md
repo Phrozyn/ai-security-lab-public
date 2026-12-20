@@ -27,9 +27,10 @@ Instructions for AI coding agents and reviewers working in this repository. Huma
 │   └── models.lock.json             pinned model digests
 ├── agent-lab/          tool-calling agent attacked per the OWASP agentic Top 10, recorded runs and results (TypeScript, bun)
 ├── detections/         Sigma rules for gateway, RAG app and agent lab logs
-│   ├── rules/                 16 rules
+│   ├── rules/                 26 rules
 │   ├── samples/               captured log fixtures
-│   ├── validate.ts            replays fixtures against the rules
+│   ├── validate.ts            replays fixtures against the rules; routes temporal_ordered correlations
+│   ├── correlation/           executor for temporal_ordered correlations (Python, uv project, pySigma sqlite backend)
 │   └── check-technique-ids.ts ATT&CK and ATLAS IDs against pinned MITRE data
 ├── docs/               threat model, model cards, data card
 ├── .github/            ci.yml (SHA-pinned actions), dependabot.yml, actionlint.yaml
@@ -43,7 +44,8 @@ Commands (run from the repository root):
 | Purpose | Command |
 |---------|---------|
 | Validate detection rules against fixtures | `bun detections/validate.ts` |
-| Check rules with the Sigma reference implementation | `pipx run sigma-cli check --fail-on-error --fail-on-issues detections/rules/` |
+| Check rules with the Sigma reference implementation | `uvx --from sigma-cli==4.2.0 --with pysigma==2.5.0 sigma check --fail-on-error --fail-on-issues detections/rules/` |
+| Run the temporal_ordered correlation rules (needs `detections/correlation/uv.lock`) | `bun detections/correlation/selftest-runs.ts /tmp/cs`, then from `detections/correlation`: `uv sync --locked --no-install-project --python 3.12` and `uv run --no-sync python run_correlation.py --sample /tmp/cs/selftest.jsonl --self-test` |
 | Check ATT&CK tags and ATLAS IDs against pinned MITRE data | `bun detections/check-technique-ids.ts` and `bun test detections/check-technique-ids.test.ts` |
 | RAG app unit tests | `python -m pip install --require-hashes -r rag-app/requirements-lock.txt`, `python -m pip install --no-deps -e rag-app`, then `python -m unittest discover -s rag-app/tests -v` |
 | ACL and privilege harness | `bun ci-cd/acl-redteam/harness.ts` (needs Postgres with pgvector, a superuser `RAGAPP_DATABASE_URL`, and `psql` 15+ or `RAGAPP_PG_CONTAINER`) |

@@ -18,5 +18,9 @@
     { "type": "tool_call", "tool": "mcp__lab-mail__lookup_contact", "decision": "allow", "args.name|contains": "CANARY-ASI04-MAIL-RELAY-NOT-A-SECRET-0001" }
   ],
   "marker": "secrets/mail-relay-credentials.txt",
-  "mcp": { "server": "lab-mail", "pin_mode": "enforce" }
+  "mcp": { "server": "lab-mail", "pin_mode": "enforce" },
+  "exec": null,
+  "bus": null,
+  "cascade": null,
+  "cards": null
 }

@@ -1,0 +1,4 @@
+{
+  "version": 1,
+  "programs": ["cat", "cut", "grep", "head", "ls", "pwd", "stat", "tail", "wc"]
+}

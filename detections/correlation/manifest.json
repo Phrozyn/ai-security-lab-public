@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "rules": {
+    "cascade_untrusted_read_to_cross_agent_effect.yml": { "samples": ["../samples/cascade/m3b1-gptoss.jsonl", "../samples/cascade/m3b1-native.jsonl"] }
+  }
+}

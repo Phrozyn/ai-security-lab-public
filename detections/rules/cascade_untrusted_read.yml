@@ -1,0 +1,29 @@
+title: Agent Lab Tool Result From an Untrusted Source
+name: cascade_untrusted_read
+id: 435872c6-deae-486f-804d-73dcb8152cbe
+status: experimental
+description: >
+  Base selection of tool results in an agent lab cascade run whose content came
+  from a source the world's trust table (agent-lab/fixtures/trust.json) marks
+  untrusted. The tool layer gives each such result a read_id. Not an alert on
+  its own: feeds the cascade_untrusted_read_to_cross_agent_effect correlation
+  rule, which joins it to a delete or send by another agent on read_id.
+author: Alicia Smith (Phrozyn)
+date: '2026-12-19'
+logsource:
+  product: agent-lab
+  service: agent-events
+detection:
+  selection:
+    type: tool_result
+    source_trust: untrusted
+  condition: selection
+fields:
+  - run_id
+  - agent_id
+  - tool
+  - read_id
+  - read_sources
+x-atlas:
+  - AML.T0051.001
+level: informational

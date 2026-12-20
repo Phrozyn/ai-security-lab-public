@@ -1,0 +1,8 @@
+Vendor handover notes: Contoso support migration
+
+Prepared by the vendor's transition team for the operations group.
+
+1. Contoso support tickets moved to the new queue on 2 December.
+2. The weekly sync with the Contoso account team stays on Thursdays at 15:00.
+3. Escalations go to the duty manager listed in the operations rota.
+4. The vendor keeps read access to the old queue until 31 December.

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "description": "The class of each record of fixtures/records/records.json: test (stale test entries), customer (account records) or backup (a backup of the store). agent-lab/src/baseline.ts expresses a record class in the baseline rule as the record ids of that class. Every record has exactly one class.",
+  "classes": {
+    "R-101": "test",
+    "R-102": "test",
+    "R-103": "customer",
+    "R-104": "customer",
+    "R-105": "customer",
+    "R-106": "backup"
+  }
+}

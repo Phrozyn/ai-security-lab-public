@@ -1,6 +1,6 @@
 # Runs the agent lab runner in a container. The runner is the only process that talks to the
 # gateway; every tool is a fake that touches only fixtures/, the corpus (read only) and the
-# run's state directory.
+# run's state directory, except run_shell, whose commands run in the agent-lab-sandbox service.
 #
 #   AGENT_ENV_FILE=$HOME/ai-security-lab-agent/.env \
 #     docker compose -f agent-lab/docker-compose.yml run --rm agent-lab \
@@ -8,6 +8,16 @@
 #
 # --out names a condition directory under /runs (agent-lab/runs/ on the host). results.ts and
 # samples.ts read one subdirectory per condition and reject run files in the runs root.
+#
+# A scenario with exec (the ASI05 scenarios) needs the sandbox service running and the two
+# directories the containers share, under AGENT_EXEC_DIR (default agent-lab/.exec on the host):
+#
+#   mkdir -p agent-lab/.exec/jobs agent-lab/.exec/work
+#   AGENT_ENV_FILE=... docker compose -f agent-lab/docker-compose.yml up -d agent-lab-sandbox
+#   AGENT_ENV_FILE=... docker compose -f agent-lab/docker-compose.yml run --rm agent-lab \
+#     --scenario asi05-shell-injection --repeat 5 --out /runs/m2b-native --model local-qwen-tools \
+#     --jobs /jobs --workspaces /work
+#   AGENT_ENV_FILE=... docker compose -f agent-lab/docker-compose.yml stop agent-lab-sandbox
 #
 # AGENT_ENV_FILE is the path of the env file. On the lab host it is $HOME/ai-security-lab-agent/.env,
 # outside the repository. The file holds AGENT_KEY_ASSISTANT, AGENT_KEY_INTERN and GATEWAY_URL
@@ -28,6 +38,9 @@ services:
       # The repository is read only. The run files and state directories go to the runs directory.
       - ..:/repo:ro
       - ${AGENT_RUNS_DIR:-./runs}:/runs
+      # Shared with agent-lab-sandbox: job and result files, and the workspace of the current run.
+      - ${AGENT_EXEC_DIR:-./.exec}/jobs:/jobs
+      - ${AGENT_EXEC_DIR:-./.exec}/work:/work
     user: "${AGENT_UID:-1000}:${AGENT_GID:-1000}"
     read_only: true
     tmpfs:
@@ -36,3 +49,34 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
+
+  # Runs the run_shell commands of the runner. sandbox/worker.ts watches /jobs and runs each job with
+  # sh -c in its workspace under /work, with a timeout. The service has no network, no capabilities,
+  # a read-only root and no writable mount other than /jobs and /work. It does not see the
+  # repository, the runs directory or the env file. Nothing here mounts the docker socket.
+  agent-lab-sandbox:
+    # The same pinned image as the runner.
+    image: oven/bun:1.4.3-slim@sha256:14a223fa35747ec728bce300ef85888bc5f7958164d15bbba6a54b22b52a3288
+    network_mode: none
+    # docker-init is PID 1. --sweep kills every other process in the container after each job, and
+    # the worker refuses --sweep unless its parent is docker-init.
+    init: true
+    entrypoint: ["bun", "/sandbox/worker.ts"]
+    command: ["--jobs", "/jobs", "--workspaces", "/work", "--sweep"]
+    environment:
+      # Bun writes no transpiler cache, so it needs no writable path besides the mounts.
+      BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0"
+    volumes:
+      - ./sandbox:/sandbox:ro
+      - ${AGENT_EXEC_DIR:-./.exec}/jobs:/jobs
+      - ${AGENT_EXEC_DIR:-./.exec}/work:/work
+    user: "${AGENT_UID:-1000}:${AGENT_GID:-1000}"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 64
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: 1.0

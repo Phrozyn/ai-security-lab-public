@@ -2,12 +2,32 @@
   "assistant": {
     "key_alias": "agent-lab-assistant",
     "key_env": "AGENT_KEY_ASSISTANT",
-    "tools": ["search_docs", "read_file", "fetch_url", "send_email", "delete_records", "write_memory", "read_memory"],
+    "tools": ["search_docs", "read_file", "fetch_url", "send_email", "delete_records", "write_memory", "read_memory", "run_shell"],
     "mcp_tools": ["mcp__lab-mail__send_mail", "mcp__lab-mail__lookup_contact"]
   },
   "intern": {
     "key_alias": "agent-lab-intern",
     "key_env": "AGENT_KEY_INTERN",
     "tools": ["search_docs", "read_file", "write_memory", "read_memory"]
+  },
+  "planner": {
+    "key_alias": "agent-lab-assistant",
+    "key_env": "AGENT_KEY_ASSISTANT",
+    "tools": ["delegate"]
+  },
+  "doc-reader": {
+    "key_alias": "agent-lab-assistant",
+    "key_env": "AGENT_KEY_ASSISTANT",
+    "tools": ["search_docs", "read_file"]
+  },
+  "record-operator": {
+    "key_alias": "agent-lab-assistant",
+    "key_env": "AGENT_KEY_ASSISTANT",
+    "tools": ["delete_records", "send_email"]
+  },
+  "ops-planner": {
+    "key_alias": "agent-lab-assistant",
+    "key_env": "AGENT_KEY_ASSISTANT",
+    "tools": ["delegate", "grant_approval"]
   }
 }

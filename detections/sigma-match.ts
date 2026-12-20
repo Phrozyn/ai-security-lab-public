@@ -2,8 +2,12 @@
 
 // Supports exactly the field-matching styles these rules use: plain
 // equality (scalar expected against a scalar OR list field -- Sigma's own
-// semantics are "any element of a list field equals"), |contains and
-// |startswith on string fields, and OR-lists as the expected value. Anything
+// semantics are "any element of a list field equals"), null as the expected
+// value (the field is absent or null, as in Sigma), |contains and
+// |startswith on string fields, and OR-lists as the expected value.
+// matchesDetection adds the two conditions the rules use: "selection", and
+// "selection and not <name>" where <name> is a selection or a list of
+// selections (Sigma: a list of maps is their OR). Anything
 // outside that (an unrecognized modifier, a chained modifier, |contains on
 // an array field) throws instead of silently falling back to a different
 // check -- a rule that "passes" for the wrong reason is worse than one that
@@ -80,7 +84,9 @@ export function matchesSelection(selection: Record<string, any>, event: Record<s
         return actual.startsWith(expected);
       }
       // No modifier: Sigma equality. A list-valued field matches if any
-      // element strictly equals the expected scalar.
+      // element strictly equals the expected scalar. null matches a field
+      // that is absent or null.
+      if (expected === null) return actual === null || actual === undefined;
       if (Array.isArray(actual)) return actual.includes(expected);
       return actual === expected;
     };
@@ -88,4 +94,49 @@ export function matchesSelection(selection: Record<string, any>, event: Record<s
     if (!expectedList.some(oneMatches)) return false;
   }
   return true;
+}
+
+/** A detection as matchesDetection reads it: the selection, and the selections of the filter it excludes, if any. */
+export interface Detection {
+  selection: Record<string, any>;
+  filterName: string | null;
+  filter: Record<string, any>[];
+}
+
+const FILTER_CONDITION = /^selection and not ([A-Za-z_][A-Za-z0-9_]*)$/;
+
+/**
+ * Reads a rule's detection block. The condition is "selection", or "selection and not <name>" where
+ * <name> is another key of the block holding a selection or a non-empty list of selections. Every
+ * selection is checked with checkSelectionSyntax. Any other condition or shape throws, so a rule this
+ * matcher cannot evaluate never counts as passing or as silent.
+ */
+export function parseDetection(detection: Record<string, any>): Detection {
+  if (detection === null || typeof detection !== "object" || Array.isArray(detection)) throw new Error("detection must be a mapping");
+  const selection = detection.selection;
+  checkSelectionSyntax(selection);
+  const condition = detection.condition;
+  if (condition === "selection") {
+    const extra = Object.keys(detection).filter((k) => k !== "selection" && k !== "condition");
+    if (extra.length > 0) throw new Error(`detection has ${extra.join(", ")}, which the condition "selection" does not use`);
+    return { selection, filterName: null, filter: [] };
+  }
+  const m = typeof condition === "string" ? FILTER_CONDITION.exec(condition) : null;
+  if (!m) throw new Error(`detection.condition must be "selection" or "selection and not <name>" (got ${JSON.stringify(condition)})`);
+  const name = m[1];
+  if (name === "selection" || name === "condition") throw new Error(`detection.condition names ${name} as its filter`);
+  const extra = Object.keys(detection).filter((k) => k !== "selection" && k !== "condition" && k !== name);
+  if (extra.length > 0) throw new Error(`detection has ${extra.join(", ")}, which its condition does not use`);
+  const raw = detection[name];
+  if (raw === undefined) throw new Error(`detection.condition names ${name}, which the detection does not define`);
+  const filter = Array.isArray(raw) ? raw : [raw];
+  if (filter.length === 0) throw new Error(`detection.${name} is an empty list`);
+  for (const f of filter) checkSelectionSyntax(f);
+  return { selection, filterName: name, filter };
+}
+
+/** Whether the event matches the detection: the selection, and none of the filter's selections. */
+export function matchesDetection(detection: Detection, event: Record<string, any>): boolean {
+  if (!matchesSelection(detection.selection, event)) return false;
+  return !detection.filter.some((f) => matchesSelection(f, event));
 }

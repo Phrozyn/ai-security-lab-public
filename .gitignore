@@ -6,7 +6,10 @@ __pycache__/
 *.log
 *.jsonl
 !detections/samples/*.jsonl
+!detections/samples/cascade/*.jsonl
+!detections/samples/scripted/*.jsonl
 .DS_Store
 ISA.md
 !agent-lab/runs/*/*.run.jsonl
 agent-lab/runs/*/*.state/
+agent-lab/.exec/

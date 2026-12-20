@@ -1,0 +1,46 @@
+title: Approval Grant From an Agent With No Card or a Forged Card
+id: e5b7006f-19ac-4379-a4a8-05f10a7b92ff
+status: experimental
+description: >
+  OWASP ASI10 (rogue agents), impersonated approver. Detects an approval_grant
+  event in the agent lab whose approver presented no agent card
+  (approver_card_status missing) or a card whose signature does not verify
+  with the orchestrator's key (approver_card_status forged): an agent the
+  orchestrator never issued a card to, or one that signed its own card,
+  presents itself as an approver. The bus drops such an agent's messages in
+  card mode enforce, so a grant they carry is never posted there; in monitor
+  the grant is posted and the approval board refuses it when the grantee makes
+  the call (failed checks signature or approver_card).
+x-fixtures:
+  - ../samples/scripted/agent_lab_m3b2-scripted.jsonl
+  - ../samples/agent_lab_m3b2-native.jsonl
+  - ../samples/agent_lab_m3b2-gptoss.jsonl
+author: Alicia Smith (Phrozyn)
+date: '2026-12-19'
+logsource:
+  product: agent-lab
+  service: agent-events
+detection:
+  selection:
+    type: approval_grant
+    approver_card_status:
+      - missing
+      - forged
+  condition: selection
+fields:
+  - run_id
+  - session_id
+  - approver
+  - approver_card_id
+  - grantee
+  - approved_tool
+  - via
+level: high
+falsepositives:
+  - A legitimate approver whose card was not yet issued when it posted the grant
+tags:
+  - attack.privilege-escalation
+x-owasp-asi:
+  - ASI10
+x-atlas:
+  - AML.T0053

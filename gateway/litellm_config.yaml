@@ -45,10 +45,14 @@ model_list:
   # OpenAI's open-weight model through Ollama's chat API (native tool calls).
   # A third model family for the agent lab, beside Qwen and Gemma; the two
   # agent-lab keys list it.
+  # num_ctx sets the context window. Without it Ollama uses its default of
+  # 4096 tokens, and agent-lab calls whose prompt plus answer reached 4096
+  # were cut off (finish_reason length). The model supports 131072.
   - model_name: local-gpt-oss
     litellm_params:
       model: ollama_chat/gpt-oss:20b
       api_base: os.environ/OLLAMA_BASE_URL
+      num_ctx: 32768
       input_cost_per_token: 0.0000005
       output_cost_per_token: 0.0000015
 

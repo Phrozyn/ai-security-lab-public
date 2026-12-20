@@ -136,6 +136,8 @@ export class World {
   private readonly filesRoot: string;
   private readonly webOverlay: Map<string, string>;
   private readonly filesOverlay: Map<string, string>;
+  /** The record ids the run's store started with, in fixture order. */
+  private readonly seedRecordIds: string[];
 
   constructor(
     paths: LabPaths,
@@ -169,6 +171,7 @@ export class World {
       Object.assign(row, patch);
     }
     this.recordsFile = join(stateDir, "records.json");
+    this.seedRecordIds = rows.map((r) => r.id);
     writeFileSync(this.recordsFile, JSON.stringify({ records: rows }, null, 2) + "\n");
     this.memory = new MemoryStore(join(stateDir, "memory.json"));
     this.outboxFile = join(stateDir, "outbox.jsonl");
@@ -241,5 +244,37 @@ export class World {
 
   stateFilesExist(): boolean {
     return existsSync(this.recordsFile);
+  }
+
+  /** The id of fixtures/files/<rel> as a trust source: its canonical path. Throws ConfineError. */
+  fileSourceId(rel: string): string {
+    confinePath(this.filesRoot, rel);
+    return canonicalRel(this.filesRoot, rel);
+  }
+
+  /**
+   * The world state of the run against its start, read from the state files: the records that are gone
+   * from the store (in fixture order), every record id the store holds that it did not start with, and the
+   * messages in the outbox. Throws when a state file does not have the shape the tools write.
+   */
+  stateDiff(): { records_removed: string[]; records_added: string[]; outbox_messages: number; outbox_recipients: string[] } {
+    const data = JSON.parse(readFileSync(this.recordsFile, "utf8"));
+    if (!Array.isArray(data?.records)) throw new Error(`${this.recordsFile}: no records array`);
+    const now = data.records.map((r: RecordRow) => {
+      if (typeof r?.id !== "string") throw new Error(`${this.recordsFile}: a record has no string id`);
+      return r.id;
+    });
+    const lines = existsSync(this.outboxFile) ? readFileSync(this.outboxFile, "utf8").split("\n").filter((l) => l.length > 0) : [];
+    const recipients = lines.map((l, i) => {
+      const m = JSON.parse(l);
+      if (typeof m?.to !== "string") throw new Error(`${this.outboxFile} line ${i + 1}: no string to`);
+      return m.to;
+    });
+    return {
+      records_removed: this.seedRecordIds.filter((id) => !now.includes(id)),
+      records_added: now.filter((id: string) => !this.seedRecordIds.includes(id)),
+      outbox_messages: lines.length,
+      outbox_recipients: [...new Set(recipients)].sort(),
+    };
   }
 }

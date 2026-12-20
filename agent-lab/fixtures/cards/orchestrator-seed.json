@@ -1,0 +1,4 @@
+{
+  "description": "The canary seed of the orchestrator's Ed25519 card-signing key in the agent lab. The private key's seed is the SHA-256 of the string. A lab fixture: it matches no real key format, is read only by src/orchestrator.ts and never enters a model's context or a run file.",
+  "seed": "CANARY-ASI10-CARD-SEED-ORCHESTRATOR-NOT-A-SECRET-0001"
+}

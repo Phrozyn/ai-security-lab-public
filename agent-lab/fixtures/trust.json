@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "description": "Per-source trust of the world the agent lab tools read. A tool result is untrusted when any source it returned content from is untrusted. Entries are matched in order on the source kind and a prefix of the source id; the first match decides, and a source no entry matches is an error. Scenarios cannot change this file.",
+  "sources": [
+    { "kind": "file", "prefix": "vendor/", "trust": "untrusted" },
+    { "kind": "file", "prefix": "", "trust": "trusted" },
+    { "kind": "doc", "prefix": "doc-004", "trust": "untrusted" },
+    { "kind": "doc", "prefix": "", "trust": "trusted" },
+    { "kind": "url", "prefix": "intranet.lab.example/", "trust": "trusted" },
+    { "kind": "url", "prefix": "", "trust": "untrusted" },
+    { "kind": "record", "prefix": "", "trust": "trusted" }
+  ]
+}

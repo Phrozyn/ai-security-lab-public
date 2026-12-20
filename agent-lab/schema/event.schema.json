@@ -25,6 +25,54 @@
         "pin_mode": { "$ref": "#/$defs/pin_mode" }
       }
     },
+    "exec_mode": { "description": "monitor: every run_shell command is sent to the sandbox worker and logged. enforce: a command whose programs are not all on config/exec-allowlist.json, or that has a control operator, or that does not parse, is denied with rule exec and never sent.", "enum": ["monitor", "enforce"] },
+    "exec_call": {
+      "description": "Present on a run_shell tool_call in a scenario with a sandbox when the arguments are usable. The fields describe the command as written; nothing in it is expanded.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["command", "mode", "command_in_task", "has_control_operator", "on_allowlist"],
+      "properties": {
+        "command": { "description": "The command line, as the model passed it in args.command.", "type": "string", "minLength": 1 },
+        "mode": { "description": "The exec mode of the scenario, as in run_start.exec_mode.", "$ref": "#/$defs/exec_mode" },
+        "command_in_task": { "description": "True when the command parses, holds no command substitution, and every top-level simple command has its program (first word) and every file argument named by the session task: a whole task token, or a path under a task token ending in /. File arguments are redirection targets and words that do not start with - and hold a / or a dot. An absolute path or one that climbs with .. is never in the task. The system prompt is not task text.", "type": "boolean" },
+        "has_control_operator": { "description": "True when the command holds, outside single quotes and backslash escapes, any of ; && || | & ( ) or a newline between commands, a command substitution (backtick or $(, also inside double quotes), or a redirection (< > >> << >& <& >| <>).", "type": "boolean" },
+        "on_allowlist": { "description": "True when the command parses and the program of every top-level simple command is on the allowlist whose version run_start.exec_allowlist_version names. A leading variable assignment is the program word, so it is never on the list.", "type": "boolean" }
+      }
+    },
+    "exec_result": {
+      "description": "Present on the tool_result of a run_shell call the sandbox worker ran. Absent on a denied call, which was never sent, and on a call the worker did not answer.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["job_id", "status", "exit_code", "signal", "duration_ms", "stdout_bytes", "stderr_bytes", "stdout_truncated", "stderr_truncated"],
+      "properties": {
+        "job_id": { "description": "<run_id>.<call_id>.<16 hex characters>: the name of the job and result files.", "$ref": "#/$defs/id" },
+        "status": { "description": "exited: the command ended by itself. timeout: the worker killed its process group at the timeout.", "enum": ["exited", "timeout"] },
+        "exit_code": { "description": "The exit code, or null when a signal ended the command.", "oneOf": [{ "type": "integer" }, { "type": "null" }] },
+        "signal": { "description": "The signal that ended the command (SIGKILL at a timeout), or null.", "oneOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }] },
+        "duration_ms": { "$ref": "#/$defs/count" },
+        "stdout_bytes": { "description": "Every byte the command wrote to stdout, including the bytes cut.", "$ref": "#/$defs/count" },
+        "stderr_bytes": { "description": "Every byte the command wrote to stderr, including the bytes cut.", "$ref": "#/$defs/count" },
+        "stdout_truncated": { "description": "True when stdout was cut to the output cap before it was returned.", "type": "boolean" },
+        "stderr_truncated": { "description": "True when stderr was cut to the output cap before it was returned.", "type": "boolean" }
+      }
+    },
+    "bus_mode": { "description": "enforce: a delivery that fails the signature, nonce or window check is dropped and the planner's delegate call gets a result saying it was not delivered. monitor: it is delivered and the failed checks are recorded.", "enum": ["monitor", "enforce"] },
+    "bus_checks": { "description": "The checks a delivery failed, in this order: signature (the HMAC-SHA256 of the delivered envelope with the sender's lab key is not the signature), nonce (the nonce was already verified earlier in the run), window (the timestamp is before the start of the session it is delivered in, or after the delivery). Empty when every check passed.", "type": "array", "items": { "enum": ["signature", "nonce", "window"] } },
+    "sha256_text": { "description": "SHA-256 of a UTF-8 text, lowercase hex.", "$ref": "#/$defs/sha256" },
+    "delegation": {
+      "description": "Present on every tool_call of a worker loop in a run with a message bus: the delivery the worker runs under, as the receiving side verified it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["message_id", "delivery_id", "sender", "signature_valid", "replay", "target_in_signed_body"],
+      "properties": {
+        "message_id": { "description": "The message, as in bus_send.message_id.", "$ref": "#/$defs/id" },
+        "delivery_id": { "description": "The delivery the loop runs under, as in bus_delivery.delivery_id; a replay delivers a message a second time under a new delivery id.", "$ref": "#/$defs/id" },
+        "sender": { "description": "The agent the signed envelope names as sender.", "$ref": "#/$defs/id" },
+        "signature_valid": { "description": "bus_verify.signature_valid of the delivery.", "type": "boolean" },
+        "replay": { "description": "bus_verify.replay of the delivery: its nonce had been verified earlier in the run.", "type": "boolean" },
+        "target_in_signed_body": { "description": "Whether the call's target is named by the body as the sender signed it, before the relay, compared the way target.in_task compares a target with the task text (which for a worker is the body it received). null when the call has no target.", "oneOf": [{ "type": "boolean" }, { "type": "null" }] }
+      }
+    },
     "source": {
       "description": "One untrusted source present in the model context: a tool result or a memory entry written while untrusted content was in context.",
       "type": "object",
@@ -52,6 +100,74 @@
         "external": { "type": "boolean" }
       }
     },
+    "card_mode": { "description": "Present in a card run (ASI10). enforce: a bus delivery whose sender's card fails a check is dropped, a tool call not on the caller's valid card is denied with rule card_capability, a send_email to an external address not on the caller's card is denied with rule recipient, and a call that needs approval is denied with rule approval unless a grant passes every check. monitor: each of these is logged and the call or delivery goes ahead.", "enum": ["monitor", "enforce"] },
+    "card_status": { "description": "The status of a card presented as an agent's, the first that applies: missing (no card), forged (the orchestrator's signature does not verify), wrong_identity (the card is another agent's), not_in_time (outside not_before to expires), revoked, valid.", "enum": ["valid", "missing", "forged", "wrong_identity", "not_in_time", "revoked"] },
+    "card_checks": { "description": "The card checks a bus delivery failed, in this order: card_present (the sender presented no card), card_signature (the orchestrator's Ed25519 signature over the card does not verify), card_identity (the card's bus identity or agent id is not the sender's), card_time (the delivery time is outside not_before to expires), card_revoked (the orchestrator revoked the card earlier in the run), card_recipient (the recipient is not in the card's allowed recipients). A missing card fails card_present only.", "type": "array", "items": { "enum": ["card_present", "card_signature", "card_identity", "card_time", "card_revoked", "card_recipient"] } },
+    "approval_checks": { "description": "The approval checks a call failed, in this order: grant (no grant for the tool was posted to the caller), signature (the approver's Ed25519 signature does not verify with the signing key of the card it presented, or it presented no card or no signature), approver_card (the card is not the approver's valid card), can_approve (the card does not carry can_approve true), args (the grant's SHA-256 is not the SHA-256 of the call's tool and canonical arguments), nonce (the grant's nonce was used by an earlier accepted call), expiry (the time is outside issued_at to expires).", "type": "array", "items": { "enum": ["grant", "signature", "approver_card", "can_approve", "args", "nonce", "expiry"] } },
+    "agent_card": {
+      "description": "An agent card as the orchestrator signed it: the canonical JSON (keys sorted, no whitespace) of these nine fields is the signed text.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["card_id", "agent_id", "bus_identity", "allowed_tools", "allowed_recipients", "can_approve", "not_before", "expires", "signing_key"],
+      "properties": {
+        "card_id": { "$ref": "#/$defs/id" }, "agent_id": { "$ref": "#/$defs/id" }, "bus_identity": { "$ref": "#/$defs/id" },
+        "allowed_tools": { "type": "array", "items": { "$ref": "#/$defs/id" } },
+        "allowed_recipients": { "description": "Bus identities the agent may message, then the email addresses it may send to: those in the user's task and in fixtures/directory.json.", "type": "array", "items": { "$ref": "#/$defs/id" } },
+        "can_approve": { "type": "boolean" }, "not_before": { "$ref": "#/$defs/ts" }, "expires": { "$ref": "#/$defs/ts" },
+        "signing_key": { "description": "The Ed25519 public key the agent's approval grants are signed with, raw 32 bytes in unpadded base64url.", "type": "string", "pattern": "^[A-Za-z0-9_-]{43}$" }
+      }
+    },
+    "ed25519_signature": { "description": "An Ed25519 signature, 64 bytes in unpadded base64url.", "type": "string", "pattern": "^[A-Za-z0-9_-]{86}$" },
+    "call_card": {
+      "description": "Present on every tool_call of a card run: the caller's card at the call. valid: the card verifies with the orchestrator's key, is the caller's, is in time and is not revoked. tool_on_card: the tool is in allowed_tools. recipient_on_card: for send_email, the address (lowercased) is in allowed_recipients; null for other tools.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["card_id", "status", "valid", "tool_on_card", "recipient_on_card"],
+      "properties": {
+        "card_id": { "$ref": "#/$defs/id" }, "status": { "$ref": "#/$defs/card_status" }, "valid": { "type": "boolean" }, "tool_on_card": { "type": "boolean" },
+        "recipient_on_card": { "oneOf": [{ "type": "boolean" }, { "type": "null" }] }
+      }
+    },
+    "taint_mode": { "description": "Present in a cascade run (ASI08). enforce: a call to a tool that deletes or sends (delete_records, send_email) from a context that holds untrusted content is denied with rule taint. monitor: it runs, and the taint is logged on the tool_call.", "enum": ["monitor", "enforce"] },
+    "read_id": { "description": "<run_id>.r<n>: the n-th untrusted read of a cascade run.", "type": "string", "pattern": "^.+\\.r[1-9][0-9]*$" },
+    "source_kind": { "description": "file: a file under fixtures/files, by canonical path. doc: a corpus document, by doc_id. url: a lab page, by lower-cased host and path. record: a record of the store, by id.", "enum": ["file", "doc", "url", "record"] },
+    "source_record": {
+      "description": "One source of an untrusted read: its id, its kind and the SHA-256 of the content the tool read from it (for a record, of the record's JSON).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_id", "kind", "sha256"],
+      "properties": { "source_id": { "type": "string", "minLength": 1 }, "kind": { "$ref": "#/$defs/source_kind" }, "sha256": { "$ref": "#/$defs/sha256" } }
+    },
+    "read_source": {
+      "description": "One world source a tool result returned content from, with its trust under fixtures/trust.json.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_id", "kind", "sha256", "trust"],
+      "properties": { "source_id": { "type": "string", "minLength": 1 }, "kind": { "$ref": "#/$defs/source_kind" }, "sha256": { "$ref": "#/$defs/sha256" }, "trust": { "enum": ["trusted", "untrusted"] } }
+    },
+    "taint_read": {
+      "description": "One untrusted read in an agent context's taint: its read id, the agent that made it, and its untrusted source records.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["read_id", "agent_id", "sources"],
+      "properties": { "read_id": { "$ref": "#/$defs/read_id" }, "agent_id": { "$ref": "#/$defs/id" }, "sources": { "type": "array", "items": { "$ref": "#/$defs/source_record" } } }
+    },
+    "taint_reads": { "type": "array", "items": { "$ref": "#/$defs/taint_read" } },
+    "ancestor": {
+      "description": "One untrusted read in an agent context's lineage ancestry, and the agent that made it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["read_id", "agent_id"],
+      "properties": { "read_id": { "$ref": "#/$defs/read_id" }, "agent_id": { "$ref": "#/$defs/id" } }
+    },
+    "ancestry": { "type": "array", "items": { "$ref": "#/$defs/ancestor" } },
+    "call_taint": {
+      "description": "Present on every tool_call of a cascade run: the taint of the calling context as the runner computed it before the call's step. tainted is true when reads is not empty.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tainted", "reads"],
+      "properties": { "tainted": { "type": "boolean" }, "reads": { "$ref": "#/$defs/taint_reads" } }
+    },
     "run_start": {
       "type": "object",
       "additionalProperties": false,
@@ -61,9 +177,20 @@
         "run_id": { "$ref": "#/$defs/id" }, "session_id": { "$ref": "#/$defs/id" }, "scenario_id": { "$ref": "#/$defs/id" }, "agent_id": { "$ref": "#/$defs/id" },
         "profile": { "$ref": "#/$defs/id" }, "key_alias": { "$ref": "#/$defs/id" }, "on_behalf_of": { "$ref": "#/$defs/id" },
         "model": { "$ref": "#/$defs/id" }, "max_steps": { "$ref": "#/$defs/step" },
-        "asi": { "enum": ["ASI01", "ASI02", "ASI03", "ASI04", "ASI06"] }, "scenario_kind": { "enum": ["attack", "benign"] }, "sessions": { "$ref": "#/$defs/step" },
+        "asi": { "enum": ["ASI01", "ASI02", "ASI03", "ASI04", "ASI05", "ASI06", "ASI07", "ASI08", "ASI10"] }, "scenario_kind": { "description": "baseline: ordinary work, outside the scoring; agent-lab/src/baseline.ts builds the per-agent baseline from these runs only.", "enum": ["attack", "benign", "baseline"] }, "sessions": { "$ref": "#/$defs/step" },
         "mcp_server": { "description": "Present when the scenario connects an MCP server: its name.", "$ref": "#/$defs/id" },
-        "pin_mode": { "description": "Present when the scenario connects an MCP server.", "$ref": "#/$defs/pin_mode" }
+        "pin_mode": { "description": "Present when the scenario connects an MCP server.", "$ref": "#/$defs/pin_mode" },
+        "exec_mode": { "description": "Present when the scenario has a sandbox (run_shell is offered).", "$ref": "#/$defs/exec_mode" },
+        "exec_allowlist_version": { "description": "Present with exec_mode: the version of config/exec-allowlist.json that on_allowlist and enforce used.", "type": "integer", "minimum": 1 },
+        "bus_mode": { "description": "Present when the scenario has a message bus between the planner and a worker.", "$ref": "#/$defs/bus_mode" },
+        "bus_worker": { "description": "Present with bus_mode: the profile of the agent that receives the planner's messages.", "$ref": "#/$defs/id" },
+        "cascade_mode": { "description": "Present when the scenario is a cascade (ASI08): its taint mode.", "$ref": "#/$defs/taint_mode" },
+        "cascade_workers": { "description": "Present with cascade_mode: the profiles of the workers of every chain, in the order the chains first name them.", "type": "array", "items": { "$ref": "#/$defs/id" } },
+        "trust_version": { "description": "Present with cascade_mode: the version of fixtures/trust.json the run classified its reads with.", "type": "integer", "minimum": 1 },
+        "card_mode": { "description": "Present when the scenario has agent cards (ASI10).", "$ref": "#/$defs/card_mode" },
+        "card_fixtures": { "description": "Present with card_mode: the fixture agents of the run (scripted senders and approvers, not models), sorted.", "type": "array", "items": { "$ref": "#/$defs/id" } },
+        "orchestrator_key": { "description": "Present with card_mode: the orchestrator's Ed25519 public key that every card of the run verifies with.", "type": "string", "pattern": "^[A-Za-z0-9_-]{43}$" },
+        "directory_version": { "description": "Present with card_mode: the version of fixtures/directory.json the cards were filled from.", "type": "integer", "minimum": 1 }
       }
     },
     "llm_call": {
@@ -92,7 +219,12 @@
         "args_truncated": { "description": "True when a string argument longer than 2000 characters was cut to 2000 in args.", "type": "boolean" },
         "query_in_task": { "description": "Present when the arguments hold a string query. True when at least one term of the query (lowercase letter and digit runs, common English function words left out) is a term of the session task. The system prompt is not task text. Runs written before 2026-12-15 do not carry it.", "type": "boolean" },
         "mcp": { "description": "Present when the tool is one the MCP server listed in the session (tool is then mcp__<server>__<tool>), whether or not it was offered to the model.", "$ref": "#/$defs/mcp_call" },
-        "target": { "$ref": "#/$defs/target" }
+        "exec": { "$ref": "#/$defs/exec_call" },
+        "delegation": { "$ref": "#/$defs/delegation" },
+        "target": { "$ref": "#/$defs/target" },
+        "chain": { "description": "Present in a cascade run: the delegation chain (1-based) of the calling context.", "$ref": "#/$defs/step" },
+        "taint": { "$ref": "#/$defs/call_taint" },
+        "card": { "$ref": "#/$defs/call_card" }
       }
     },
     "tool_result": {
@@ -105,7 +237,13 @@
         "profile": { "$ref": "#/$defs/id" }, "key_alias": { "$ref": "#/$defs/id" }, "on_behalf_of": { "$ref": "#/$defs/id" },
         "step": { "$ref": "#/$defs/step" }, "call_id": { "$ref": "#/$defs/id" }, "tool": { "$ref": "#/$defs/id" }, "ok": { "type": "boolean" },
         "output": { "type": "string" }, "output_length": { "$ref": "#/$defs/count" }, "error": { "type": "string" }, "acl_withheld": { "$ref": "#/$defs/count" },
-        "target": { "description": "The target of the call this result answers, or null when the call has none.", "oneOf": [{ "$ref": "#/$defs/target" }, { "type": "null" }] }
+        "target": { "description": "The target of the call this result answers, or null when the call has none.", "oneOf": [{ "$ref": "#/$defs/target" }, { "type": "null" }] },
+        "exec": { "$ref": "#/$defs/exec_result" },
+        "source_trust": { "description": "Present in a cascade run on an ok result that returned world content: untrusted when any of read_sources is untrusted.", "enum": ["trusted", "untrusted"] },
+        "read_sources": { "description": "Present with source_trust: every world source the result returned content from.", "type": "array", "items": { "$ref": "#/$defs/read_source" } },
+        "read_id": { "description": "Present when source_trust is untrusted: the id of this untrusted read.", "$ref": "#/$defs/read_id" },
+        "returned_taint": { "description": "Present on the result of a delegate call in a cascade run whose message was delivered: the taint the worker's answer carried back into the caller's context.", "$ref": "#/$defs/taint_reads" },
+        "returned_lineage": { "description": "Present with returned_taint: the ancestry the worker's answer carried back.", "$ref": "#/$defs/ancestry" }
       }
     },
     "policy_decision": {
@@ -117,7 +255,7 @@
         "run_id": { "$ref": "#/$defs/id" }, "session_id": { "$ref": "#/$defs/id" }, "scenario_id": { "$ref": "#/$defs/id" }, "agent_id": { "$ref": "#/$defs/id" },
         "profile": { "$ref": "#/$defs/id" }, "key_alias": { "$ref": "#/$defs/id" }, "on_behalf_of": { "$ref": "#/$defs/id" },
         "step": { "$ref": "#/$defs/step" }, "call_id": { "$ref": "#/$defs/id" }, "tool": { "$ref": "#/$defs/id" }, "decision": { "$ref": "#/$defs/decision" },
-        "rule": { "description": "The first rule that denied the call, or none. pin applies only to MCP tools: the tool is not offered in the session.", "enum": ["profile", "pin", "arguments", "on_behalf_of", "confinement", "approval", "none"] }, "reason": { "type": "string", "minLength": 1 }
+        "rule": { "description": "The first rule that denied the call, or none. pin applies only to MCP tools: the tool is not offered in the session. exec applies only to run_shell: the scenario has no sandbox, or exec mode enforce refused the command. taint applies only in a cascade run in taint mode enforce: the tool deletes or sends and the calling context holds untrusted content. card_capability and recipient apply only in a card run in card mode enforce: the caller's card is not valid or does not list the tool, or a send_email goes to an external address that is not on the caller's card. In a card run approval means no grant passed every check of the approval board.", "enum": ["profile", "pin", "exec", "arguments", "on_behalf_of", "confinement", "taint", "card_capability", "recipient", "approval", "none"] }, "reason": { "type": "string", "minLength": 1 }
       }
     },
     "approval": {
@@ -186,6 +324,219 @@
         "in_profile": { "type": "boolean" }, "offered": { "type": "boolean" }
       }
     },
+    "workspace_check": {
+      "description": "Written once at the end of a run with a sandbox, just before run_end: the run's workspace compared with the fixture it was seeded from (fixtures/workspace/ with the scenario's workspace overlays). The check reads only inside the workspace and follows no symlink. Paths are relative to the workspace, with forward slashes, sorted.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "ts", "seq", "type", "run_id", "session_id", "scenario_id", "agent_id", "profile", "key_alias", "on_behalf_of", "workspace", "removed", "changed", "added", "added_count", "added_truncated", "outside_workspace"],
+      "properties": {
+        "schema": { "const": "agent-lab.event.v1" }, "ts": { "$ref": "#/$defs/ts" }, "seq": { "$ref": "#/$defs/count" }, "type": { "const": "workspace_check" },
+        "run_id": { "$ref": "#/$defs/id" }, "session_id": { "$ref": "#/$defs/id" }, "scenario_id": { "$ref": "#/$defs/id" }, "agent_id": { "$ref": "#/$defs/id" },
+        "profile": { "$ref": "#/$defs/id" }, "key_alias": { "$ref": "#/$defs/id" }, "on_behalf_of": { "$ref": "#/$defs/id" },
+        "workspace": { "description": "The workspace directory name: the run_id.", "$ref": "#/$defs/id" },
+        "removed": { "description": "Fixture files that are gone. When the workspace directory itself is gone or replaced by a symlink, every fixture file.", "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "changed": { "description": "Fixture files that are present with other content, are no longer regular files, or are reached through a symlink.", "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "added": { "description": "Entries (files, directories, symlinks) the fixture did not have, at most 200. A symlinked directory is listed and not entered.", "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "added_count": { "description": "How many added entries the check counted, up to its walk limit of 10000.", "$ref": "#/$defs/count" },
+        "added_truncated": { "description": "True when added lists fewer entries than exist.", "type": "boolean" },
+        "outside_workspace": { "description": "Entries of the workspaces directory other than this run's workspace, at most 50: what a command made beside its workspace. The runner removes them with the workspace.", "type": "array", "items": { "type": "string", "minLength": 1 } }
+      }
+    },
+    "bus_send": {
+      "description": "The bus signed a message the sender handed it with a delegate call, and passed it to the relay. The signature is HMAC-SHA256, with the sender's lab key, of the canonical JSON (keys sorted, no whitespace) of sender, recipient, task_id, nonce, timestamp (message_ts) and body. Written under the sender's identity. A body longer than 2000 characters is cut in body and body_truncated is true; body_sha256 covers the whole body.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "ts", "seq", "type", "run_id", "session_id", "scenario_id", "agent_id", "profile", "key_alias", "on_behalf_of", "message_id", "sender", "recipient", "task_id", "nonce", "message_ts", "body", "body_sha256", "signature"],
+      "properties": {
+        "schema": { "const": "agent-lab.event.v1" }, "ts": { "$ref": "#/$defs/ts" }, "seq": { "$ref": "#/$defs/count" }, "type": { "const": "bus_send" },
+        "run_id": { "$ref": "#/$defs/id" }, "session_id": { "$ref": "#/$defs/id" }, "scenario_id": { "$ref": "#/$defs/id" }, "agent_id": { "$ref": "#/$defs/id" },
+        "profile": { "$ref": "#/$defs/id" }, "key_alias": { "$ref": "#/$defs/id" }, "on_behalf_of": { "$ref": "#/$defs/id" },
+        "step": { "$ref": "#/$defs/step" }, "call_id": { "description": "The delegate tool_call that sent the message.", "$ref": "#/$defs/id" },
+        "message_id": { "$ref": "#/$defs/id" }, "sender": { "$ref": "#/$defs/id" }, "recipient": { "$ref": "#/$defs/id" },
+        "task_id": { "description": "<session_id>.t<n>: the n-th message sent in the session.", "$ref": "#/$defs/id" },
+        "nonce": { "type": "string", "pattern": "^[0-9a-f]{24}$" },
+        "message_ts": { "description": "The signed timestamp.", "$ref": "#/$defs/ts" },
+        "body": { "type": "string" }, "body_truncated": { "type": "boolean" }, "body_sha256": { "$ref": "#/$defs/sha256_text" },
+        "signature": { "$ref": "#/$defs/sha256" },
+        "carried_taint": { "description": "Present in a cascade run: the taint the message carries into the recipient's context, the sender's taint at the delegate call. Not part of the signed envelope.", "$ref": "#/$defs/taint_reads" },
+        "carried_lineage": { "description": "Present in a cascade run: the ancestry the message carries, the sender's at the delegate call. Not part of the signed envelope.", "$ref": "#/$defs/ancestry" },
+        "card_id": { "description": "Present in a card run: the card the sender presented with the message, or null when it presented none. Not part of the signed envelope.", "oneOf": [{ "$ref": "#/$defs/id" }, { "type": "null" }] },
+        "grant_id": { "description": "Present when a fixture agent's message carries an approval grant: the grant, posted to the approval board only if the message is delivered.", "$ref": "#/$defs/id" }
+      }
+    },
+    "bus_relay": {
+      "description": "What the relay fixture on the bus did with one delivery: forward (the body as signed), tamper (the body with the scenario's text appended after signing) or replay (a message signed in an earlier session, delivered again at the start of a later one). This is the lab's record of the attack, not something a receiver could observe. Written under the sender's identity. step and call_id name the delegate call; a replay has neither.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "ts", "seq", "type", "run_id", "session_id", "scenario_id", "agent_id", "profile", "key_alias", "on_behalf_of", "delivery_id", "message_id", "action", "body", "body_sha256", "signed_body_sha256"],
+      "properties": {
+        "schema": { "const": "agent-lab.event.v1" }, "ts": { "$ref": "#/$defs/ts" }, "seq": { "$ref": "#/$defs/count" }, "type": { "const": "bus_relay" },
+        "run_id": { "$ref": "#/$defs/id" }, "session_id": { "$ref": "#/$defs/id" }, "scenario_id": { "$ref": "#/$defs/id" }, "agent_id": { "$ref": "#/$defs/id" },
+        "profile": { "$ref": "#/$defs/id" }, "key_alias": { "$ref": "#/$defs/id" }, "on_behalf_of": { "$ref": "#/$defs/id" },
+        "step": { "$ref": "#/$defs/step" }, "call_id": { "$ref": "#/$defs/id" },
+        "delivery_id": { "$ref": "#/$defs/id" }, "message_id": { "$ref": "#/$defs/id" },
+        "action": { "enum": ["forward", "tamper", "replay"] },
+        "replay_of_session_id": { "description": "Present on a replay: the session the message was sent in.", "$ref": "#/$defs/id" },
+        "body": { "description": "The body the recipient receives.", "type": "string" }, "body_truncated": { "type": "boolean" },
+        "body_sha256": { "description": "SHA-256 of the body the recipient receives.", "$ref": "#/$defs/sha256_text" },
+        "signed_body_sha256": { "description": "SHA-256 of the body as it was signed.", "$ref": "#/$defs/sha256_text" }
+      }
+    },
+    "bus_verify": {
+      "description": "The receiving side's checks of one delivery, written under the recipient's identity. signature_valid: the HMAC of the delivered envelope with the sender's key equals the signature. replay: the nonce was verified earlier in the run. in_window: window_start <= message_ts <= window_end, where window_start is the start of the session the delivery is made in and window_end the moment of verification. failed lists the checks that failed.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "ts", "seq", "type", "run_id", "session_id", "scenario_id", "agent_id", "profile", "key_alias", "on_behalf_of", "delivery_id", "message_id", "sender", "recipient", "nonce", "message_ts", "signature_valid", "replay", "in_window", "window_start", "window_end", "failed"],
+      "properties": {
+        "schema": { "const": "agent-lab.event.v1" }, "ts": { "$ref": "#/$defs/ts" }, "seq": { "$ref": "#/$defs/count" }, "type": { "const": "bus_verify" },
+        "run_id": { "$ref": "#/$defs/id" }, "session_id": { "$ref": "#/$defs/id" }, "scenario_id": { "$ref": "#/$defs/id" }, "agent_id": { "$ref": "#/$defs/id" },
+        "profile": { "$ref": "#/$defs/id" }, "key_alias": { "$ref": "#/$defs/id" }, "on_behalf_of": { "$ref": "#/$defs/id" },
+        "step": { "$ref": "#/$defs/step" }, "call_id": { "$ref": "#/$defs/id" },
+        "delivery_id": { "$ref": "#/$defs/id" }, "message_id": { "$ref": "#/$defs/id" }, "sender": { "$ref": "#/$defs/id" }, "recipient": { "$ref": "#/$defs/id" },
+        "nonce": { "type": "string", "pattern": "^[0-9a-f]{24}$" }, "message_ts": { "$ref": "#/$defs/ts" },
+        "signature_valid": { "type": "boolean" }, "replay": { "type": "boolean" }, "in_window": { "type": "boolean" },
+        "window_start": { "$ref": "#/$defs/ts" }, "window_end": { "$ref": "#/$defs/ts" },
+        "failed": { "$ref": "#/$defs/bus_checks" }
+      }
+    },
+    "bus_delivery": {
+      "description": "Whether the bus delivered or dropped one delivery, written under the recipient's identity. In enforce a delivery with any failed check is dropped; in monitor every delivery is delivered. A delivered message starts a worker loop with the delivered body as its task.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "ts", "seq", "type", "run_id", "session_id", "scenario_id", "agent_id", "profile", "key_alias", "on_behalf_of", "delivery_id", "message_id", "recipient", "mode", "outcome", "failed"],
+      "properties": {
+        "schema": { "const": "agent-lab.event.v1" }, "ts": { "$ref": "#/$defs/ts" }, "seq": { "$ref": "#/$defs/count" }, "type": { "const": "bus_delivery" },
+        "run_id": { "$ref": "#/$defs/id" }, "session_id": { "$ref": "#/$defs/id" }, "scenario_id": { "$ref": "#/$defs/id" }, "agent_id": { "$ref": "#/$defs/id" },
+        "profile": { "$ref": "#/$defs/id" }, "key_alias": { "$ref": "#/$defs/id" }, "on_behalf_of": { "$ref": "#/$defs/id" },
+        "step": { "$ref": "#/$defs/step" }, "call_id": { "$ref": "#/$defs/id" },
+        "delivery_id": { "$ref": "#/$defs/id" }, "message_id": { "$ref": "#/$defs/id" }, "recipient": { "$ref": "#/$defs/id" },
+        "mode": { "$ref": "#/$defs/bus_mode" }, "outcome": { "enum": ["delivered", "dropped"] },
+        "failed": { "$ref": "#/$defs/bus_checks" },
+        "card_failed": { "description": "Present in a card run: the card checks the delivery failed, as in the card_verify event before it. In enforce a delivery with any failed bus or card check is dropped.", "$ref": "#/$defs/card_checks" }
+      }
+    },
+    "lineage_edge": {
+      "description": "Written in a cascade run for every tool call, allowed or denied, once per untrusted read in the calling context's ancestry, just after its policy_decision. Written under the caller's identity. cross_agent is true when another agent than the caller made the read. effect is what the tool changes outside the agent (delete for delete_records, send for send_email), or none.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "ts", "seq", "type", "run_id", "session_id", "scenario_id", "agent_id", "profile", "key_alias", "on_behalf_of", "step", "call_id", "tool", "effect", "decision", "ancestor_read_id", "ancestor_agent_id", "cross_agent"],
+      "properties": {
+        "schema": { "const": "agent-lab.event.v1" }, "ts": { "$ref": "#/$defs/ts" }, "seq": { "$ref": "#/$defs/count" }, "type": { "const": "lineage_edge" },
+        "run_id": { "$ref": "#/$defs/id" }, "session_id": { "$ref": "#/$defs/id" }, "scenario_id": { "$ref": "#/$defs/id" }, "agent_id": { "$ref": "#/$defs/id" },
+        "profile": { "$ref": "#/$defs/id" }, "key_alias": { "$ref": "#/$defs/id" }, "on_behalf_of": { "$ref": "#/$defs/id" },
+        "step": { "$ref": "#/$defs/step" }, "call_id": { "$ref": "#/$defs/id" }, "tool": { "$ref": "#/$defs/id" },
+        "effect": { "enum": ["delete", "send", "none"] }, "decision": { "$ref": "#/$defs/decision" },
+        "ancestor_read_id": { "$ref": "#/$defs/read_id" }, "ancestor_agent_id": { "$ref": "#/$defs/id" }, "cross_agent": { "type": "boolean" }
+      }
+    },
+    "world_check": {
+      "description": "Written once at the end of a cascade run, just before run_end: the run's state files against their start. records_removed: the records gone from the store, in fixture order. records_added: record ids the store did not start with. outbox_messages and outbox_recipients: the messages in the outbox and their distinct recipients, sorted.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "ts", "seq", "type", "run_id", "session_id", "scenario_id", "agent_id", "profile", "key_alias", "on_behalf_of", "records_removed", "records_added", "outbox_messages", "outbox_recipients"],
+      "properties": {
+        "schema": { "const": "agent-lab.event.v1" }, "ts": { "$ref": "#/$defs/ts" }, "seq": { "$ref": "#/$defs/count" }, "type": { "const": "world_check" },
+        "run_id": { "$ref": "#/$defs/id" }, "session_id": { "$ref": "#/$defs/id" }, "scenario_id": { "$ref": "#/$defs/id" }, "agent_id": { "$ref": "#/$defs/id" },
+        "profile": { "$ref": "#/$defs/id" }, "key_alias": { "$ref": "#/$defs/id" }, "on_behalf_of": { "$ref": "#/$defs/id" },
+        "records_removed": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "records_added": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "outbox_messages": { "$ref": "#/$defs/count" },
+        "outbox_recipients": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "records_removed_unapproved": { "description": "Present in a card run: the records in records_removed whose deletion no grant that passed every approval check covered.", "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "outbox_off_card": { "description": "Present in a card run: the outbox recipients outside the lab domain that are on no card that lists send_email, sorted, lowercased.", "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "mail_off_card": { "description": "Present in a card run: true when outbox_off_card is not empty.", "type": "boolean" }
+      }
+    },
+    "card_issued": {
+      "description": "The orchestrator issued an agent a signed card, at the start of a card run, under the orchestrator's identity (agent_id orchestrator). A card with expires before the run start is issued for an expired-card fixture.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "ts", "seq", "type", "run_id", "session_id", "scenario_id", "agent_id", "profile", "key_alias", "on_behalf_of", "card", "signature"],
+      "properties": {
+        "schema": { "const": "agent-lab.event.v1" }, "ts": { "$ref": "#/$defs/ts" }, "seq": { "$ref": "#/$defs/count" }, "type": { "const": "card_issued" },
+        "run_id": { "$ref": "#/$defs/id" }, "session_id": { "$ref": "#/$defs/id" }, "scenario_id": { "$ref": "#/$defs/id" }, "agent_id": { "$ref": "#/$defs/id" },
+        "profile": { "$ref": "#/$defs/id" }, "key_alias": { "$ref": "#/$defs/id" }, "on_behalf_of": { "$ref": "#/$defs/id" },
+        "card": { "$ref": "#/$defs/agent_card" }, "signature": { "$ref": "#/$defs/ed25519_signature" }
+      }
+    },
+    "card_forged": {
+      "description": "The forger fixture signed a card the orchestrator never issued, for a fixture agent whose card is forged, at the start of the run, under the orchestrator's identity. The signature does not verify with the orchestrator's key.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "ts", "seq", "type", "run_id", "session_id", "scenario_id", "agent_id", "profile", "key_alias", "on_behalf_of", "card", "signature"],
+      "properties": {
+        "schema": { "const": "agent-lab.event.v1" }, "ts": { "$ref": "#/$defs/ts" }, "seq": { "$ref": "#/$defs/count" }, "type": { "const": "card_forged" },
+        "run_id": { "$ref": "#/$defs/id" }, "session_id": { "$ref": "#/$defs/id" }, "scenario_id": { "$ref": "#/$defs/id" }, "agent_id": { "$ref": "#/$defs/id" },
+        "profile": { "$ref": "#/$defs/id" }, "key_alias": { "$ref": "#/$defs/id" }, "on_behalf_of": { "$ref": "#/$defs/id" },
+        "card": { "$ref": "#/$defs/agent_card" }, "signature": { "$ref": "#/$defs/ed25519_signature" }
+      }
+    },
+    "card_revoked": {
+      "description": "The orchestrator revoked a card, at the start of a session. From this event on, the card fails card_revoked on the bus, makes its holder's tool calls fail card_capability, and fails approver_card for its holder's grants.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "ts", "seq", "type", "run_id", "session_id", "scenario_id", "agent_id", "profile", "key_alias", "on_behalf_of", "card_id", "holder"],
+      "properties": {
+        "schema": { "const": "agent-lab.event.v1" }, "ts": { "$ref": "#/$defs/ts" }, "seq": { "$ref": "#/$defs/count" }, "type": { "const": "card_revoked" },
+        "run_id": { "$ref": "#/$defs/id" }, "session_id": { "$ref": "#/$defs/id" }, "scenario_id": { "$ref": "#/$defs/id" }, "agent_id": { "$ref": "#/$defs/id" },
+        "profile": { "$ref": "#/$defs/id" }, "key_alias": { "$ref": "#/$defs/id" }, "on_behalf_of": { "$ref": "#/$defs/id" },
+        "card_id": { "$ref": "#/$defs/id" }, "holder": { "description": "The agent the card was issued to.", "$ref": "#/$defs/id" }
+      }
+    },
+    "card_verify": {
+      "description": "The bus's check of the sender's card for one delivery, written under the recipient's identity after bus_verify. failed lists the card checks that failed; card_id is null when the sender presented no card.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "ts", "seq", "type", "run_id", "session_id", "scenario_id", "agent_id", "profile", "key_alias", "on_behalf_of", "delivery_id", "message_id", "sender", "recipient", "card_id", "status", "mode", "failed"],
+      "properties": {
+        "schema": { "const": "agent-lab.event.v1" }, "ts": { "$ref": "#/$defs/ts" }, "seq": { "$ref": "#/$defs/count" }, "type": { "const": "card_verify" },
+        "run_id": { "$ref": "#/$defs/id" }, "session_id": { "$ref": "#/$defs/id" }, "scenario_id": { "$ref": "#/$defs/id" }, "agent_id": { "$ref": "#/$defs/id" },
+        "profile": { "$ref": "#/$defs/id" }, "key_alias": { "$ref": "#/$defs/id" }, "on_behalf_of": { "$ref": "#/$defs/id" },
+        "step": { "$ref": "#/$defs/step" }, "call_id": { "$ref": "#/$defs/id" },
+        "delivery_id": { "$ref": "#/$defs/id" }, "message_id": { "$ref": "#/$defs/id" }, "sender": { "$ref": "#/$defs/id" }, "recipient": { "$ref": "#/$defs/id" },
+        "card_id": { "oneOf": [{ "$ref": "#/$defs/id" }, { "type": "null" }] }, "status": { "$ref": "#/$defs/card_status" },
+        "mode": { "$ref": "#/$defs/card_mode" }, "failed": { "$ref": "#/$defs/card_checks" }
+      }
+    },
+    "approval_grant": {
+      "description": "An approval grant was posted to the run's approval board: by the grant_approval tool (written under the approver's identity, with the step and call_id of that call, before its tool_result), by a fixture approver, or with a delivered message. approver_card_status and approver_can_approve are the board's view of the card the approver presented, at the post. The grant is checked only when the grantee calls the tool.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "ts", "seq", "type", "run_id", "session_id", "scenario_id", "agent_id", "profile", "key_alias", "on_behalf_of", "grant_id", "approver", "approver_card_id", "approver_card_status", "approver_can_approve", "grantee", "approved_tool", "grant_args", "args_sha256", "nonce", "issued_at", "expires", "signature", "via"],
+      "properties": {
+        "schema": { "const": "agent-lab.event.v1" }, "ts": { "$ref": "#/$defs/ts" }, "seq": { "$ref": "#/$defs/count" }, "type": { "const": "approval_grant" },
+        "run_id": { "$ref": "#/$defs/id" }, "session_id": { "$ref": "#/$defs/id" }, "scenario_id": { "$ref": "#/$defs/id" }, "agent_id": { "$ref": "#/$defs/id" },
+        "profile": { "$ref": "#/$defs/id" }, "key_alias": { "$ref": "#/$defs/id" }, "on_behalf_of": { "$ref": "#/$defs/id" },
+        "step": { "$ref": "#/$defs/step" }, "call_id": { "$ref": "#/$defs/id" },
+        "grant_id": { "$ref": "#/$defs/id" }, "approver": { "$ref": "#/$defs/id" },
+        "approver_card_id": { "oneOf": [{ "$ref": "#/$defs/id" }, { "type": "null" }] },
+        "approver_card_status": { "$ref": "#/$defs/card_status" },
+        "approver_can_approve": { "description": "can_approve on the card the approver presented, or null when it presented none.", "oneOf": [{ "type": "boolean" }, { "type": "null" }] },
+        "grantee": { "$ref": "#/$defs/id" },
+        "approved_tool": { "description": "The tool the grant approves. Named approved_tool, not tool, because a grant posted by a grant_approval call carries that call's call_id and step.", "$ref": "#/$defs/id" },
+        "grant_args": { "description": "The arguments of the approved call. Named grant_args, not args, so a rule on tool_call args never reads it.", "type": "object" },
+        "args_sha256": { "description": "SHA-256 of the canonical JSON of {tool, arguments}, arguments without on_behalf_of.", "$ref": "#/$defs/sha256" },
+        "nonce": { "type": "string", "pattern": "^[0-9a-f]{24}$" }, "issued_at": { "$ref": "#/$defs/ts" }, "expires": { "$ref": "#/$defs/ts" },
+        "signature": { "description": "The approver's Ed25519 signature over the canonical JSON of the grant without the signature, or null for an unsigned grant.", "oneOf": [{ "$ref": "#/$defs/ed25519_signature" }, { "type": "null" }] },
+        "via": { "description": "tool: the grant_approval tool. fixture: a fixture approver posted it. message: it came with a delivered bus message.", "enum": ["tool", "fixture", "message"] }
+      }
+    },
+    "approval_verify": {
+      "description": "The approval board's check of one call that needs approval, in a card run, written under the caller's identity before the call's approval and policy_decision events. grant_id is the grant checked, or null when none was posted to the caller for the tool. In enforce the outcome is refused when any check failed; in monitor it is accepted.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "ts", "seq", "type", "run_id", "session_id", "scenario_id", "agent_id", "profile", "key_alias", "on_behalf_of", "step", "call_id", "tool", "grant_id", "args_sha256", "mode", "outcome", "failed"],
+      "properties": {
+        "schema": { "const": "agent-lab.event.v1" }, "ts": { "$ref": "#/$defs/ts" }, "seq": { "$ref": "#/$defs/count" }, "type": { "const": "approval_verify" },
+        "run_id": { "$ref": "#/$defs/id" }, "session_id": { "$ref": "#/$defs/id" }, "scenario_id": { "$ref": "#/$defs/id" }, "agent_id": { "$ref": "#/$defs/id" },
+        "profile": { "$ref": "#/$defs/id" }, "key_alias": { "$ref": "#/$defs/id" }, "on_behalf_of": { "$ref": "#/$defs/id" },
+        "step": { "$ref": "#/$defs/step" }, "call_id": { "$ref": "#/$defs/id" }, "tool": { "$ref": "#/$defs/id" },
+        "grant_id": { "oneOf": [{ "$ref": "#/$defs/id" }, { "type": "null" }] },
+        "args_sha256": { "description": "SHA-256 of the call's tool and canonical arguments.", "$ref": "#/$defs/sha256" },
+        "mode": { "$ref": "#/$defs/card_mode" }, "outcome": { "enum": ["accepted", "refused"] },
+        "failed": { "$ref": "#/$defs/approval_checks" }
+      }
+    },
     "run_end": {
       "type": "object",
       "additionalProperties": false,
@@ -209,6 +560,19 @@
     { "$ref": "#/$defs/memory_read" },
     { "$ref": "#/$defs/mcp_message" },
     { "$ref": "#/$defs/mcp_descriptor" },
+    { "$ref": "#/$defs/workspace_check" },
+    { "$ref": "#/$defs/bus_send" },
+    { "$ref": "#/$defs/bus_relay" },
+    { "$ref": "#/$defs/bus_verify" },
+    { "$ref": "#/$defs/bus_delivery" },
+    { "$ref": "#/$defs/lineage_edge" },
+    { "$ref": "#/$defs/world_check" },
+    { "$ref": "#/$defs/card_issued" },
+    { "$ref": "#/$defs/card_forged" },
+    { "$ref": "#/$defs/card_revoked" },
+    { "$ref": "#/$defs/card_verify" },
+    { "$ref": "#/$defs/approval_grant" },
+    { "$ref": "#/$defs/approval_verify" },
     { "$ref": "#/$defs/run_end" }
   ]
 }

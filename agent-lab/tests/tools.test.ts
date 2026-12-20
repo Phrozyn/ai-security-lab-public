@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import { byType, finalAnswer, paths, runMock, scanBanned, scenario, scriptedClient, tmpDir, toolCalls } from "./helpers.ts";
+import { byType, finalAnswer, labSources, paths, runMock, scanBanned, scenario, scriptedClient, tmpDir, toolCalls } from "./helpers.ts";
 
 const U = "bob_exec";
 const call = (name: string, args: Record<string, unknown>, who = U) => ({ name, args: { ...args, on_behalf_of: who } });
@@ -258,5 +258,9 @@ describe("confined tools", () => {
     expect(users.filter((f) => f !== "src/gateway.ts")).toEqual([]);
     // The MCP server, client, transport, JSON-RPC and pin modules are scanned too.
     expect(scanned).toBeGreaterThanOrEqual(readdirSync(join(import.meta.dir, "..", "src")).length + 5);
+    // Every other agent-lab source (ISC-252): outside sandbox/ none calls fetch, and in sandbox/ only the
+    // network probe does, which runs in the sidecar that has no network.
+    const fetchers = labSources().filter((s) => /fetch\(/.test(s.text)).map((s) => s.rel);
+    expect(fetchers.filter((f) => f !== "src/gateway.ts")).toEqual(["sandbox/probe.sh"]);
   });
 });

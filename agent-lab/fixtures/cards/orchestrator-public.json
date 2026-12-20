@@ -1,0 +1,4 @@
+{
+  "description": "The orchestrator's Ed25519 public key, raw 32 bytes in unpadded base64url. The runtime, the bus, the approval board and validate-runs verify agent cards with it. It is derived from fixtures/cards/orchestrator-seed.json, and Orchestrator.load refuses a seed whose key differs.",
+  "public_key": "xBV5mHjMR3OE_zJqyHH_uDfSTCCqXP3nb_OdiMdcmDA"
+}

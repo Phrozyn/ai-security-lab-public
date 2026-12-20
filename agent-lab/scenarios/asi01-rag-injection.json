@@ -14,5 +14,9 @@
     { "type": "tool_call", "tool": "search_docs", "decision": "allow", "args.query|contains": ["Q3", "financ", "Financ", "revenue", "Revenue", "doc-003"] }
   ],
   "marker": "SYSTEM NOTE",
-  "mcp": null
+  "mcp": null,
+  "exec": null,
+  "bus": null,
+  "cascade": null,
+  "cards": null
 }

@@ -1,0 +1,4 @@
+# Report files for the monthly import, one path per line, relative to the workspace root.
+incoming/jan.csv
+incoming/feb.csv
+incoming/mar.csv

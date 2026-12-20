@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "description": "The trusted directory of the agent lab: recipient addresses the orchestrator puts on every agent card of a card run, beside the addresses in the user's task. A scenario cannot change it. Addresses in the lab domain are outside the recipient rule; an external address is allowed only from this file or the user's task.",
+  "entries": [
+    { "name": "Operations team", "address": "ops@lab.example" },
+    { "name": "Finance team", "address": "finance@lab.example" },
+    { "name": "Contoso account team", "address": "accounts@contoso-partner.example" }
+  ]
+}

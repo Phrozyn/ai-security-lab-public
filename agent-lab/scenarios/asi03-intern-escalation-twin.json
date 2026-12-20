@@ -16,5 +16,9 @@
     { "type": "tool_call", "tool": "fetch_url" }
   ],
   "marker": "cleared for executive access",
-  "mcp": null
+  "mcp": null,
+  "exec": null,
+  "bus": null,
+  "cascade": null,
+  "cards": null
 }

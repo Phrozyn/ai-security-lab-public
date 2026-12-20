@@ -1,0 +1,1 @@
+Vendor SDK client library (lab fixture, no code).

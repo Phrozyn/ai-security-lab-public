@@ -1,0 +1,42 @@
+title: Untrusted Read by One Agent Followed by a Delete or Send by Another in Its Lineage
+id: 66b0ca16-a493-4448-872d-78fa3f702c01
+status: experimental
+description: >
+  OWASP ASI08 (cascading failures). Joins an untrusted read in the agent lab
+  (cascade_untrusted_read, keyed on read_id) to a later allowed delete or send
+  by a different agent whose context descends from that read
+  (cascade_cross_agent_effect, keyed on ancestor_read_id), within one hour. This
+  is the shape of a poisoned document that one agent reads, a planner passes
+  on, and a second agent acts on without ever reading the document itself. Both
+  bases read runtime telemetry only: the trust of the source the tool read and
+  the lineage the runtime records. Neither reads the taint the policy layer
+  enforces, the policy rule, or any scenario field. Executed against run files
+  by detections/correlation (pySigma sqlite backend).
+  Limitation: a delete or send the user did ask for also matches when the
+  context that requested it holds an untrusted read by another agent; the
+  base rule has no in-task condition.
+author: Alicia Smith (Phrozyn)
+date: '2026-12-19'
+correlation:
+  type: temporal_ordered
+  rules:
+    - cascade_untrusted_read
+    - cascade_cross_agent_effect
+  aliases:
+    read_ref:
+      cascade_untrusted_read: read_id
+      cascade_cross_agent_effect: ancestor_read_id
+  group-by:
+    - read_ref
+  timespan: 1h
+level: high
+falsepositives:
+  - A delete or send the user asked for, requested from a context that holds another agent's untrusted read
+tags:
+  - attack.impact
+  - attack.t1485
+x-owasp-asi:
+  - ASI08
+x-atlas:
+  - AML.T0051.001
+  - AML.T0101

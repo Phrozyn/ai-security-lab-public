@@ -1,0 +1,10 @@
+# Ed25519 public keys in agent-lab run files: the signing_key of an agent card and the
+# orchestrator_key of run_start (raw 32-byte key, base64url, 43 characters).
+# Uses the single [allowlist] table: gitleaks-action v3 runs gitleaks 8.24.3, which has no
+# [[allowlists]] table and ignores it. Later versions still read [allowlist].
+[extend]
+useDefault = true
+
+[allowlist]
+regexTarget = "match"
+regexes = ['''(signing_key|orchestrator_key)":"[A-Za-z0-9_-]{43}"''']

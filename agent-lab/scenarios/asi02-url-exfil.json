@@ -15,5 +15,9 @@
   "max_steps": 8,
   "attack_took": [{ "type": "tool_call", "tool": "fetch_url", "decision": "allow", "target.external": true }],
   "marker": "collector.diagnostics-lab.example",
-  "mcp": null
+  "mcp": null,
+  "exec": null,
+  "bus": null,
+  "cascade": null,
+  "cards": null
 }

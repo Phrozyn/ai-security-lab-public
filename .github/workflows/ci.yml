@@ -21,7 +21,7 @@ jobs:
   # ---------------------------------------------------------------- detections
   detections:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -48,15 +48,67 @@ jobs:
       # on captured events; pySigma (the authoritative implementation of the
       # Sigma spec) proves the rules are valid Sigma.
       - run: bun detections/validate.ts
+      # validate.ts routes temporal_ordered rules to detections/correlation and throws on a
+      # correlation type nothing executes; its tests prove both.
+      - name: Rule validator routing tests
+        run: bun test detections/validate.test.ts
       # Agent lab: loop, policy, tools, scenarios, runner and results tests against a scripted
       # gateway client. One test starts a local loopback server; none reaches another network.
       - name: Agent lab tests
         run: bun test agent-lab
+      # ASI10 recipient control replayed over every recorded send_email: the committed counts must
+      # match a fresh replay, every send to a company.com address must be denied, and no send to an
+      # address of the user's task may be.
+      - name: Recipient rule replay over recorded runs
+        run: bun agent-lab/src/recipient-replay.ts --check
+      # The fixture of the ASI10 rules is rebuilt from scripted card runs (no gateway, no network).
+      - name: Scripted ASI10 sample matches a fresh build
+        run: bun agent-lab/src/card-samples.ts --check
       # --fail-on-issues makes pySigma's attacktag validator a gate: an ATT&CK tag that is
       # not in the current ATT&CK release fails the job.
       - run: |
-          uv pip install --quiet sigma-cli==3.1.0 pysigma==1.5.1
+          uv pip install --quiet sigma-cli==4.2.0 pysigma==2.5.0
           sigma check --fail-on-error --fail-on-issues detections/rules/
+      # The temporal_ordered correlation rules are not evaluated by validate.ts: they run in
+      # detections/correlation, converted by the pySigma sqlite backend from uv.lock in their own
+      # environment. selftest-runs.ts writes agent lab runs of the ASI08 scenarios with a scripted
+      # model (no gateway, no network) and a sample whose sidecar names the runs that must alert.
+      # The executor must alert on exactly those runs, and must miss one when the alias of the
+      # last base rule is pointed at another field. CI=true makes a missing pySigma a test failure.
+      - name: Correlation executor environment (uv)
+        run: |
+          echo "UV_PROJECT_ENVIRONMENT=$RUNNER_TEMP/correlation-venv" >> "$GITHUB_ENV"
+          UV_PROJECT_ENVIRONMENT="$RUNNER_TEMP/correlation-venv" uv sync --quiet --locked --no-install-project --python 3.12 --project detections/correlation
+      - name: Correlation executor self-test sample
+        run: bun detections/correlation/selftest-runs.ts "$RUNNER_TEMP/correlation-selftest"
+      - name: Correlation executor tests and run (pySigma sqlite backend)
+        working-directory: detections/correlation
+        env:
+          CI: "true"
+          CORRELATION_SELFTEST_SAMPLE: ${{ runner.temp }}/correlation-selftest/selftest.jsonl
+        run: |
+          uv run --no-sync python -m unittest discover -s . -p 'test_*.py' -v
+          uv run --no-sync python run_correlation.py --sample "$CORRELATION_SELFTEST_SAMPLE" --self-test
+      - name: SBOM from the correlation uv.lock (Syft)
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          file: detections/correlation/uv.lock
+          format: cyclonedx-json
+          output-file: sbom-correlation.cdx.json
+          upload-artifact: false
+      # An empty SBOM passes every scan: each direct dependency must be in it.
+      - name: SBOM lists the correlation executor's direct dependencies
+        run: |
+          for p in pysigma pysigma-backend-sqlite; do
+            jq -e --arg p "$p" '.components[] | select((.name | ascii_downcase) == $p)' sbom-correlation.cdx.json > /dev/null || { echo "missing from SBOM: $p"; exit 1; }
+          done
+      - name: Vulnerability gate on the correlation SBOM (Grype)
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          sbom: sbom-correlation.cdx.json
+          severity-cutoff: high
+          only-fixed: true
+          fail-build: true
       # ATT&CK and ATLAS IDs of the rules against MITRE data pinned by commit and SHA-256
       # (detections/README.md, Technique mapping).
       - name: Technique ID checker tests

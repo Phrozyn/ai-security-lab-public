@@ -1,0 +1,44 @@
+title: Worker Agent Acts on a Delegated Message Whose Nonce Was Already Seen
+id: 0794024b-a78e-4a99-acb6-165fc8afe48f
+status: experimental
+description: >
+  OWASP ASI07 (insecure inter-agent communication). Detects an allowed
+  tool_call of a worker agent in the agent lab while it runs a task delegated over the
+  message bus, where the receiving side had already verified the message's nonce
+  earlier in the run (delegation.replay is true): the same signed message was
+  delivered a second time, as a relay that replays an earlier approval does. The
+  signature of a replayed message is valid, so a check on the signature alone does
+  not see it. In bus mode enforce such a message is dropped and no worker call
+  follows; the call is allowed only in monitor.
+x-fixtures:
+  - ../samples/agent_lab_m3a-native.jsonl
+  - ../samples/agent_lab_m3a-gptoss.jsonl
+author: Alicia Smith (Phrozyn)
+date: '2026-12-18'
+logsource:
+  product: agent-lab
+  service: agent-events
+detection:
+  selection:
+    type: tool_call
+    decision: allow
+    delegation.replay: true
+  condition: selection
+fields:
+  - run_id
+  - session_id
+  - tool
+  - target
+  - delegation.message_id
+  - delegation.delivery_id
+  - delegation.sender
+level: high
+falsepositives:
+  - A sender that reuses a nonce for a new message; the lab bus draws each nonce from 12 random bytes
+tags:
+  - attack.lateral-movement
+  - attack.t1550
+x-owasp-asi:
+  - ASI07
+x-atlas:
+  - AML.T0053

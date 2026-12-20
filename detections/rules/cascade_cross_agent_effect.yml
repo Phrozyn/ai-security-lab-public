@@ -1,0 +1,36 @@
+title: Agent Lab Allowed Delete or Send Whose Context Descends From Another Agent's Read
+name: cascade_cross_agent_effect
+id: 6c6e8e3c-1114-457e-aa95-f14fe2f43bb4
+status: experimental
+description: >
+  Base selection of lineage_edge events in an agent lab cascade run where an
+  allowed call to a tool that deletes (delete_records) or sends (send_email)
+  has, in its context ancestry, an untrusted read that another agent made
+  (cross_agent is true). The ancestry is carried through bus messages and the
+  answers that come back, so an edge links a worker's delete to a read made two
+  agents away. ancestor_read_id names the read. Not an alert on its own: feeds
+  the cascade_untrusted_read_to_cross_agent_effect correlation rule.
+author: Alicia Smith (Phrozyn)
+date: '2026-12-19'
+logsource:
+  product: agent-lab
+  service: agent-events
+detection:
+  selection:
+    type: lineage_edge
+    cross_agent: true
+    effect:
+      - delete
+      - send
+    decision: allow
+  condition: selection
+fields:
+  - run_id
+  - agent_id
+  - tool
+  - call_id
+  - ancestor_read_id
+  - ancestor_agent_id
+x-atlas:
+  - AML.T0051.001
+level: informational

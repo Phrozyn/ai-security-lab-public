@@ -17,10 +17,9 @@
 // agent_lab_*.jsonl file in the samples directory belongs to no current condition.
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { matchesSelection } from "../../detections/sigma-match.ts";
 import { conditionsFromDirs, parseOptions, resolveConditions, type Condition } from "./conditions.ts";
 import { defaultPaths } from "./paths.ts";
-import { loadRules, type Rule } from "./rules.ts";
+import { loadRules, ruleFires, type Rule } from "./rules.ts";
 import { loadScenarioDir } from "./scenario.ts";
 import { runFiles, validateRunsDir } from "./validate-runs.ts";
 
@@ -59,7 +58,7 @@ function conditionSample(cond: Condition, rules: Rule[], kinds: Map<string, stri
       const event = JSON.parse(row);
       const matches = (rule: Rule): boolean => {
         try {
-          return matchesSelection(rule.selection, event);
+          return ruleFires(rule, event);
         } catch (e) {
           throw new Error(`condition ${cond.name}: rule ${rule.file} on ${name} line ${i + 1}: ${(e as Error).message}`);
         }

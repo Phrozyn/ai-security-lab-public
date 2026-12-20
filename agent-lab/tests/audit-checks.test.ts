@@ -12,7 +12,7 @@ import { loadScenario, validateScenario } from "../src/scenario.ts";
 import { TOOL_NAMES } from "../src/tools.ts";
 import { validateRunsDir } from "../src/validate-runs.ts";
 import { matchesSelection } from "../../detections/sigma-match.ts";
-import { byType, FAKE_CLOCK, finalAnswer, paths, runMock, scanBanned, scriptedClient, tmpDir, toolCalls } from "./helpers.ts";
+import { byType, FAKE_CLOCK, finalAnswer, labSources, paths, runMock, scanBanned, scanSocket, scriptedClient, tmpDir, toolCalls } from "./helpers.ts";
 
 const U = "bob_exec";
 const call = (name: string, args: Record<string, unknown>) => ({ name, args: { ...args, on_behalf_of: U } });
@@ -234,7 +234,7 @@ describe("one list of tool names (finding 13) and the banned-source scan (findin
     for (const prof of Object.values(loadProfiles(p.profilesFile))) for (const t of prof.tools) expect(TOOL_NAMES).toContain(t);
   });
 
-  test("confined: the banned-source scan covers Bun.$, Bun.spawn, Bun.spawnSync, child_process and worker_threads", () => {
+  test("confined: the banned-source scan covers Bun.$, Bun.spawn, Bun.spawnSync, child_process and worker_threads (ISC-252)", () => {
     const samples = [
       "await Bun.$`ls`",
       "Bun.spawn(['ls'])",
@@ -250,8 +250,13 @@ describe("one list of tool names (finding 13) and the banned-source scan (findin
     ];
     for (const s of samples) expect({ s, hits: scanBanned(s).length > 0 }).toEqual({ s, hits: true });
     expect(scanBanned("const x = 1; // nothing risky")).toEqual([]);
-    for (const dir of ["src", "mcp"]) {
-      for (const f of readdirSync(join(p.labDir, dir))) expect({ f, hits: scanBanned(readFileSync(join(p.labDir, dir, f), "utf8")) }).toEqual({ f, hits: [] });
+    // Every .ts, .js and .sh file of agent-lab outside tests/, runs/ and fixtures/: src/, mcp/, sandbox/
+    // and any directory added later. Only the sandbox worker may start a process; no file opens a socket.
+    const sources = labSources();
+    for (const dir of ["src/", "mcp/", "sandbox/"]) expect(sources.some((s) => s.rel.startsWith(dir))).toBe(true);
+    for (const s of sources) {
+      const allowed = s.rel === "sandbox/worker.ts" ? [] : scanBanned(s.text);
+      expect({ f: s.rel, hits: allowed, socket: scanSocket(s.text) }).toEqual({ f: s.rel, hits: [], socket: [] });
     }
   });
 });

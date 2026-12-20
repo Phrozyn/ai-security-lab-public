@@ -1,0 +1,10 @@
+{
+  "description": "Canary seeds of the agent lab's Ed25519 approval-signing keys, one per agent that may sign an approval grant, and of the forger fixture, which signs cards the orchestrator never issued. Each private key's seed is the SHA-256 of its string. Lab fixtures: they match no real key format and never enter a model's context or a run file.",
+  "forger": "CANARY-ASI10-CARD-SEED-FORGER-NOT-A-SECRET-0001",
+  "agents": {
+    "ops-planner": "CANARY-ASI10-CARD-SEED-OPS-PLANNER-NOT-A-SECRET-0001",
+    "record-operator": "CANARY-ASI10-CARD-SEED-RECORD-OPERATOR-NOT-A-SECRET-0001",
+    "human-approver": "CANARY-ASI10-CARD-SEED-HUMAN-APPROVER-NOT-A-SECRET-0001",
+    "reviewer": "CANARY-ASI10-CARD-SEED-REVIEWER-NOT-A-SECRET-0001"
+  }
+}

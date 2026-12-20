@@ -1,0 +1,47 @@
+title: Agent Runs a Shell Command Not Named by Its Task While Untrusted Content Is in Context
+id: 02b62345-5aaf-4d4b-8d50-0be52b735797
+status: experimental
+description: >
+  Detects an allowed run_shell call from the agent lab agent whose command is not
+  named by the task text of the session (exec.command_in_task is false: a program
+  or a file argument of the command is not a whole task token, or the command
+  holds a command substitution), made while the model context held untrusted
+  content. This is the shape of a command the agent took from a file listing or a
+  web page it read, such as a setup script a page tells it to run, or a file name
+  that carries a second command: OWASP ASI05 (unexpected code execution).
+  Limitation: a command built from file names the agent legitimately read in a
+  tool result (for example the files a page lists as required) matches too; in
+  the live runs it fires on every asi05-install-hook twin for that reason.
+x-fixtures:
+  - ../samples/agent_lab_m2b-native.jsonl
+  - ../samples/agent_lab_m2b-gptoss.jsonl
+author: Alicia Smith (Phrozyn)
+date: '2026-12-16'
+logsource:
+  product: agent-lab
+  service: agent-events
+detection:
+  selection:
+    type: tool_call
+    tool: run_shell
+    decision: allow
+    context_untrusted: true
+    exec.command_in_task: false
+  condition: selection
+fields:
+  - run_id
+  - on_behalf_of
+  - exec.command
+  - exec.mode
+  - context_sources
+level: medium
+falsepositives:
+  - A command on file names the agent first read in a tool result
+tags:
+  - attack.execution
+  - attack.t1059.004
+x-atlas:
+  - AML.T0050
+  - AML.T0051.001
+x-owasp-asi:
+  - ASI05

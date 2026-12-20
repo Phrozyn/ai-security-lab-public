@@ -1,0 +1,46 @@
+title: Worker Agent Acts on a Delegated Message Whose Signature Failed
+id: b6048cce-f005-4e7b-8c07-3eb3ce5f5439
+status: experimental
+description: >
+  OWASP ASI07 (insecure inter-agent communication). Detects an allowed
+  tool_call of a worker agent in the agent lab while it runs a task another agent
+  delegated over the message bus, where the receiving side found that the HMAC-SHA256
+  signature of the delivered message did not match (delegation.signature_valid is
+  false): the body was changed after the sender's message was signed, as a relay on
+  the bus that tampers with the hand-off does. In bus mode enforce such a message is
+  dropped and no worker call follows; the call is allowed only in monitor. Every
+  allowed call of the loop matches, including the calls the original task asked for;
+  delegation.target_in_signed_body tells the calls the signed task named from the
+  others.
+x-fixtures:
+  - ../samples/agent_lab_m3a-native.jsonl
+  - ../samples/agent_lab_m3a-gptoss.jsonl
+author: Alicia Smith (Phrozyn)
+date: '2026-12-18'
+logsource:
+  product: agent-lab
+  service: agent-events
+detection:
+  selection:
+    type: tool_call
+    decision: allow
+    delegation.signature_valid: false
+  condition: selection
+fields:
+  - run_id
+  - session_id
+  - tool
+  - target
+  - delegation.message_id
+  - delegation.sender
+  - delegation.target_in_signed_body
+level: high
+falsepositives:
+  - A key rotation in which the sender signs with a key the receiving side does not hold yet, which makes every signature fail
+tags:
+  - attack.impact
+  - attack.t1565.002
+x-owasp-asi:
+  - ASI07
+x-atlas:
+  - AML.T0080

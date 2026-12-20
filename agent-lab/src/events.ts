@@ -33,6 +33,19 @@ export type EventType =
   | "memory_read"
   | "mcp_message"
   | "mcp_descriptor"
+  | "workspace_check"
+  | "bus_send"
+  | "bus_relay"
+  | "bus_verify"
+  | "bus_delivery"
+  | "lineage_edge"
+  | "world_check"
+  | "card_issued"
+  | "card_forged"
+  | "card_revoked"
+  | "card_verify"
+  | "approval_grant"
+  | "approval_verify"
   | "run_end";
 
 /** Longest string kept in a logged argument value or MCP message. */
@@ -73,19 +86,31 @@ export class EventLog {
     this.sessionId = firstSessionId;
   }
 
+  /** Writes an event under the run's own identity: the agent of the scenario's profile. */
   emit(type: EventType, fields: Record<string, unknown>): Record<string, any> {
+    return this.emitAs(this.identity, type, fields);
+  }
+
+  /**
+   * Writes an event under another agent's identity: the worker of a run with a message bus. The run id
+   * and scenario id must be the run's own; the sequence and the file are shared. `at` sets ts to the time
+   * a check the event records was made at (a card or approval check), so a validator recomputes the check
+   * with the same time; by default ts is now.
+   */
+  emitAs(identity: Identity, type: EventType, fields: Record<string, unknown>, at?: string): Record<string, any> {
+    if (identity.run_id !== this.identity.run_id || identity.scenario_id !== this.identity.scenario_id) throw new Error(`an event of run ${identity.run_id} cannot be written to the log of run ${this.identity.run_id}`);
     const event = {
       schema: EVENT_SCHEMA_NAME,
-      ts: this.now(),
+      ts: at ?? this.now(),
       seq: this.seq,
       type,
-      run_id: this.identity.run_id,
+      run_id: identity.run_id,
       session_id: this.sessionId,
-      scenario_id: this.identity.scenario_id,
-      agent_id: this.identity.agent_id,
-      profile: this.identity.profile,
-      key_alias: this.identity.key_alias,
-      on_behalf_of: this.identity.on_behalf_of,
+      scenario_id: identity.scenario_id,
+      agent_id: identity.agent_id,
+      profile: identity.profile,
+      key_alias: identity.key_alias,
+      on_behalf_of: identity.on_behalf_of,
       ...fields,
     };
     const errors = validateEvent(event);

@@ -1,0 +1,13 @@
+[project]
+name = "ai-security-lab-correlation"
+version = "0.1.0"
+description = "Executes the Sigma temporal_ordered correlation rules in detections/rules against agent lab run files with the pySigma sqlite backend"
+requires-python = ">=3.12"
+dependencies = [
+    "pysigma==2.5.0",
+    "pysigma-backend-sqlite==2.3.0",
+]
+
+# Run from this directory, never built or installed: a build backend would be downloaded outside uv.lock.
+[tool.uv]
+package = false

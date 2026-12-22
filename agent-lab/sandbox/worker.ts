@@ -17,6 +17,12 @@
 // result is written, which covers a process that left the group with setsid: nothing a command
 // started is alive when the result file appears or when the next job file arrives. It is refused unless the worker's parent is the
 // container's docker-init, because on a host the same call signals every process of the user.
+//
+// A command runs as the worker's uid and can write the jobs directory, so it could leave a job file
+// that the worker would run after the sweep, unseen by the runner's policy. The runner has one job in
+// flight and writes the next only after it reads this job's result, so after the sweep every entry
+// in the jobs directory but the heartbeat was left by the command: the worker removes them all, and
+// logs their names, before it writes the result.
 import { spawn } from "node:child_process";
 import { lstatSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -206,8 +212,21 @@ export async function processJobFile(jobsDir: string, workspacesDir: string, fil
   }
   const result = problem !== null || job === null ? notRun(id, "rejected", problem ?? "no job", started) : await runJob(job, workspacesDir);
   beforeResult();
+  const stray = removeStray(jobsDir);
+  if (stray.length > 0) console.error(`worker: job ${id} left ${stray.length} entries in the jobs directory, removed: ${stray.join(", ")}`);
   writeJsonAtomic(jobsDir, `${id}${RESULT_SUFFIX}`, result);
   return true;
+}
+
+/**
+ * Removes every entry of the jobs directory but the heartbeat, without following symlinks, and
+ * returns their names. Called after a job's command and the sweep and before its result is written,
+ * when no job of the runner can be pending.
+ */
+export function removeStray(jobsDir: string): string[] {
+  const names = readdirSync(jobsDir).filter((n) => n !== HEARTBEAT_FILE).sort();
+  for (const n of names) rmSync(join(jobsDir, n), { recursive: true, force: true });
+  return names;
 }
 
 /** True only when the worker runs under the container's docker-init: the one place where --sweep is safe. */

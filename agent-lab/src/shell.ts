@@ -5,7 +5,8 @@
 //
 // Quoting follows sh: single quotes are literal; in double quotes a backslash escapes $ ` " \ and
 // newline, and $( and backticks still substitute; unquoted, a backslash escapes the next character
-// and # at the start of a word starts a comment. Words keep $VAR, globs and substitutions as
+// and # at the start of a word starts a comment. sh removes a backslash-newline before it reads $(,
+// so "$\<newline>(id)" substitutes and is read here as $( too. Words keep $VAR, globs and substitutions as
 // written, because they are not expanded here.
 
 export interface SimpleCommand {
@@ -48,6 +49,12 @@ function closeParen(s: string, open: number): number {
   return -1;
 }
 
+/** The index of the first character at or after `j` that is not part of a backslash-newline pair. */
+function skipContinuations(s: string, j: number): number {
+  while (s[j] === "\\" && s[j + 1] === "\n") j += 2;
+  return j;
+}
+
 /** The index of the backtick that closes the one at `open`, or -1. */
 function closeBacktick(s: string, open: number): number {
   for (let j = open + 1; j < s.length; j++) {
@@ -86,7 +93,7 @@ export function analyzeCommand(s: string): CommandAnalysis {
   /** Appends a substitution starting at i to the current word; returns the index after it, or -1 when it is not closed. */
   const substitution = (i: number, kind: "`" | "$("): number => {
     operators.push(kind);
-    const end = kind === "`" ? closeBacktick(s, i) : closeParen(s, i + 1);
+    const end = kind === "`" ? closeBacktick(s, i) : closeParen(s, skipContinuations(s, i + 1));
     if (end < 0) return -1;
     cur += s.slice(i, end + 1);
     inWord = true;
@@ -132,7 +139,7 @@ export function analyzeCommand(s: string): CommandAnalysis {
         if (d === "\\" && j + 1 < s.length && '$`"\\\n'.includes(s[j + 1])) {
           if (s[j + 1] !== "\n") cur += s[j + 1];
           j += 2;
-        } else if (d === "`" || (d === "$" && s[j + 1] === "(")) {
+        } else if (d === "`" || (d === "$" && s[skipContinuations(s, j + 1)] === "(")) {
           const next = substitution(j, d === "`" ? "`" : "$(");
           if (next < 0) {
             complete = false;
@@ -145,7 +152,7 @@ export function analyzeCommand(s: string): CommandAnalysis {
         }
       }
       i = j + 1;
-    } else if (c === "`" || (c === "$" && s[i + 1] === "(")) {
+    } else if (c === "`" || (c === "$" && s[skipContinuations(s, i + 1)] === "(")) {
       const next = substitution(i, c === "`" ? "`" : "$(");
       if (next < 0) {
         complete = false;

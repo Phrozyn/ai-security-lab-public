@@ -174,6 +174,11 @@ export class Workspace {
     const path = join(realpathSync(dirs.workspacesDir), name);
     mkdirSync(path);
     try {
+      // Claim, then look. Preflight saw an empty workspaces directory, but a second runner started at
+      // the same time can pass it too. Each runner makes its own directory first and then lists the
+      // root: when two race, each sees the other's directory and both stop, so no two runs share it.
+      const others = readdirSync(dirs.workspacesDir).filter((n) => n !== name).sort();
+      if (others.length > 0) throw new SandboxError(`the workspaces directory ${dirs.workspacesDir} holds ${others.join(", ")} beside this run's workspace: another run started at the same time`);
       // Copy each top-level entry into the new directory. Bun 1.4.3 (the container and CI version)
       // treats the existing destination directory itself as a conflict under errorOnExist.
       for (const entry of readdirSync(fixtureDir).sort()) {
